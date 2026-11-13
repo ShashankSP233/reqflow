@@ -1643,53 +1643,53 @@ A successful local test does not automatically mean a change should be deployed 
 The high-level architecture is:
 
 ```text
-                         ReqFlow
-                            │
-            ┌───────────────┼────────────────┐
-            │               │                │
-            ▼               ▼                ▼
-        Frontend           API            Database
-       React/Vite      Express/Node       PostgreSQL
-            │               │                │
-            │               │                ▼
-            │               │          Drizzle ORM
-            │               │
-            │               ▼
-            │          OpenAPI Spec
-            │               │
-            │       ┌───────┴────────┐
-            │       ▼                ▼
-            │  React API Client   Zod Client
-            │
-            ▼
-      Requisition Pages
-            │
-      ┌─────┼──────────────┐
-      │     │              │
-      ▼     ▼              ▼
-   Workflow Queries    Attachments
-      │
-      ▼
- Status Updates
-      │
-      ▼
- Purchasing
-      │
-      ▼
- Completion
-      │
-      ▼
- Partial Close
-      │
-      ├─────────────────┐
-      ▼                 ▼
-   Parent              Child
-  Completed         Continuation
-      │                 │
-      └────────┬────────┘
-               ▼
-      Partial Relation
-          Tables
+                                    ReqFlow
+                                        │
+                        ┌───────────────┼────────────────┐
+                        │               │                │
+                        ▼               ▼                ▼
+                    Frontend           API            Database
+                React/Vite      Express/Node       PostgreSQL
+                        │               │                │
+                        │               │                ▼
+                        │               │          Drizzle ORM
+                        │               │
+                        │               ▼
+                        │          OpenAPI Spec
+                        │               │
+                        │       ┌───────┴────────┐
+                        │       ▼                ▼
+                        │  React API Client   Zod Client
+                        │
+                        ▼
+                Requisition Pages
+                        │
+                ┌───────┼──────────────┐
+                │       │              │
+                ▼       ▼              ▼
+            Workflow  Queries    Attachments
+                │
+                ▼
+            Status Updates
+                │
+                ▼
+            Purchasing
+                │
+                ▼
+            Completion
+                │
+                ▼
+            Partial Close
+                │
+      ┌─────────┼─────────┐
+      ▼                   ▼
+   Parent               Child
+  Completed           Continuation
+      │                   │
+      └─────────┬─────────┘
+                ▼
+          Partial Relation
+              Tables
 ```
 
 ---
@@ -1714,8 +1714,10 @@ The continuation system can be represented as:
               │                           │
               │                           │
               └───────────┬───────────────┘
+                          │
                           ▼
               requisition_partial_relations
+                          │
                           │
                           ▼
            requisition_partial_relation_items

@@ -33,6 +33,15 @@ import {
   useListUsers,
   getListRequisitionsQueryKey,
   getGetAnalyticsSummaryQueryKey,
+  getGetResolutionTimesQueryKey,
+  getGetUrgentAnalyticsQueryKey,
+  getGetAnalyticsByStatusQueryKey,
+  getGetAnalyticsBySiteQueryKey,
+  getGetAnalyticsByProjectQueryKey,
+  getGetStatusUpdateAnalyticsQueryKey,
+  getGetPurchaseMemberPerformanceQueryKey,
+  getGetOnHoldRequisitionsQueryKey,
+  getGetOverdueStatusUpdatesQueryKey,
   ApiError,
 } from "@workspace/api-client-react";
 import type { RequisitionDetail as RequisitionDetailType } from "@workspace/api-client-react";
@@ -94,6 +103,9 @@ export default function RequisitionDetail() {
   const [approvalNoteOpen, setApprovalNoteOpen] = useState(false);
   const [completeOpen, setCompleteOpen] = useState(false);
   const [partialCloseOpen, setPartialCloseOpen] = useState(false);
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState("");
   const [fulfilledItemIds, setFulfilledItemIds] = useState<number[]>([]);
   const [partialCloseNote, setPartialCloseNote] = useState("");
   const [replyQueryId, setReplyQueryId] = useState<number | null>(null);
@@ -127,8 +139,17 @@ export default function RequisitionDetail() {
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getGetRequisitionQueryKey(id) });
     queryClient.invalidateQueries({ queryKey: getListRequisitionsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getListApprovalNotesQueryKey(id) });
     queryClient.invalidateQueries({ queryKey: getGetAnalyticsSummaryQueryKey() });
-    queryClient.invalidateQueries({ queryKey: ["/api/analytics/purchase-member-performance"] });
+    queryClient.invalidateQueries({ queryKey: getGetResolutionTimesQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetUrgentAnalyticsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetAnalyticsByStatusQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetAnalyticsBySiteQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetAnalyticsByProjectQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetStatusUpdateAnalyticsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetPurchaseMemberPerformanceQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetOnHoldRequisitionsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetOverdueStatusUpdatesQueryKey() });
   };
 
   const toggleLocalPurchaseTag = async () => {
@@ -273,6 +294,7 @@ export default function RequisitionDetail() {
   const canEdit = (isPurchaseHead || isParty) && ["draft", "pending_checkers", "pending_approver", "on_hold"].includes(req.status);
   const canComplete = isPurchaseHead && req.status === "in_progress";
   const canPartialClose = isPurchaseHead && req.status === "in_progress";
+  const canPurchaseHeadReject = isPurchaseHead && req.status !== "rejected";
   const hasPreparedCompletion = req.status === "completed" && !!req.completed_at &&
     req.status_updates?.some((update) => !update.inherited && update.stage === "prepared") === true;
   const remainingItemCount = (req.items?.length ?? 0) - fulfilledItemIds.length;
@@ -454,6 +476,60 @@ export default function RequisitionDetail() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canPurchaseHeadReject && (
+            <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+              <DialogTrigger asChild>
+                <Button size="sm" variant="destructive" className="gap-1.5" data-testid="button-purchase-head-reject">
+                  <XCircle className="w-3.5 h-3.5" />Reject Requisition
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader><DialogTitle>Reject Requisition</DialogTitle></DialogHeader>
+                <div className="space-y-3 mt-2">
+                  <p className="text-sm text-muted-foreground">This will reject the requisition at its current stage and record the decision in Approval Notes and Status Updates.</p>
+                  <Textarea
+                    value={rejectionReason}
+                    onChange={(event) => setRejectionReason(event.target.value)}
+                    placeholder="Reason for rejection (optional)"
+                    rows={3}
+                    data-testid="input-purchase-head-rejection-reason"
+                  />
+                  <Button
+                    className="w-full"
+                    variant="destructive"
+                    disabled={rejecting}
+                    onClick={async () => {
+                      setRejecting(true);
+                      try {
+                        const response = await fetch(`/api/requisitions/${id}/purchase-head-reject`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ reason: rejectionReason }),
+                        });
+                        const data = await response.json();
+                        if (!response.ok) throw new Error(data.error || "Failed to reject requisition");
+                        invalidate();
+                        setRejectOpen(false);
+                        setRejectionReason("");
+                        toast({ title: "Requisition rejected" });
+                      } catch (error) {
+                        toast({
+                          title: "Rejection failed",
+                          description: error instanceof Error ? error.message : "Please try again.",
+                          variant: "destructive",
+                        });
+                      } finally {
+                        setRejecting(false);
+                      }
+                    }}
+                    data-testid="button-confirm-purchase-head-reject"
+                  >
+                    {rejecting ? "Rejecting..." : "Confirm Rejection"}
+                  </Button>
+                </div>
+              </DialogContent>
+            </Dialog>
+          )}
           {canEdit && (
             <Dialog open={editOpen} onOpenChange={setEditOpen}>
               <DialogTrigger asChild>
@@ -899,7 +975,7 @@ export default function RequisitionDetail() {
                       {approvalNotes.map(n => (
                         <Badge key={n.id} variant="outline" className="gap-1.5" data-testid={`badge-complete-approval-note-${n.id}`}>
                           {n.note_number}{n.inherited && <span className="text-xs text-muted-foreground">Inherited</span>}
-                          {!n.inherited && <button type="button" onClick={() => deleteApprovalNoteMut.mutate({ id, noteId: n.id }, { onSuccess: () => invalidate() })} className="text-muted-foreground hover:text-destructive">
+                          {!n.inherited && n.note_number !== "Rejected" && <button type="button" onClick={() => deleteApprovalNoteMut.mutate({ id, noteId: n.id }, { onSuccess: () => invalidate() })} className="text-muted-foreground hover:text-destructive">
                             <Trash2 className="w-3 h-3" />
                           </button>}
                         </Badge>
@@ -1078,7 +1154,7 @@ export default function RequisitionDetail() {
                       {approvalNotes.map(n => (
                         <Badge key={n.id} variant="outline" className="gap-1.5" data-testid={`badge-approval-note-${n.id}`}>
                           {n.note_number}{n.inherited && <span className="text-xs text-muted-foreground">Inherited</span>}
-                          {isPurchaseHead && !n.inherited && (
+                          {isPurchaseHead && !n.inherited && n.note_number !== "Rejected" && (
                             <button type="button" onClick={() => deleteApprovalNoteMut.mutate({ id, noteId: n.id }, { onSuccess: () => invalidate() })} className="text-muted-foreground hover:text-destructive">
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -1428,11 +1504,11 @@ export default function RequisitionDetail() {
                   key={u.id}
                   className="flex gap-3 items-start p-3 rounded-lg border"
                 >
-                  <div className="w-2 h-2 rounded-full bg-primary mt-2 flex-shrink-0" />
+                  <div className={`w-2 h-2 rounded-full mt-2 flex-shrink-0 ${u.stage === "rejected" ? "bg-destructive" : "bg-primary"}`} />
 
                   <div>
                     <p className="text-sm font-medium">
-                      {STAGE_OPTIONS.find((o) => o.value === u.stage)?.label ??
+                      {(u.stage === "rejected" ? "Rejected" : STAGE_OPTIONS.find((o) => o.value === u.stage)?.label) ??
                         u.stage}
                       {u.inherited && <span className="text-xs text-muted-foreground"> · Inherited from {u.source_ref_number ?? "parent requisition"}</span>}
                     </p>

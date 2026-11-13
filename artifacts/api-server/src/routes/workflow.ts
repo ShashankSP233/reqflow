@@ -104,7 +104,27 @@ router.post("/requisitions/:id/checker1-review", async (req, res) => {
     }
   }
 
-  const [updated] = await db.update(requisitionsTable).set(updates).where(eq(requisitionsTable.id, id)).returning();
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx.update(requisitionsTable).set(updates).where(eq(requisitionsTable.id, id)).returning();
+    if (row && updates.status === "rejected") {
+      const rejectedAt = new Date();
+      await tx.insert(approvalNotesTable).values({
+        requisition_id: id,
+        note_number: "Rejected",
+        created_by_name: req.currentUser!.name,
+        created_at: rejectedAt,
+      });
+      await tx.insert(statusUpdatesTable).values({
+        requisition_id: id,
+        updated_by_name: req.currentUser!.name,
+        stage: "rejected",
+        notes: suggestion ? `Rejected by Checker: ${suggestion}` : "Rejected by Checker",
+        update_date: todayIST(),
+        created_at: rejectedAt,
+      });
+    }
+    return row;
+  });
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
   res.json(fmt(updated as unknown as Record<string, unknown>));
 });
@@ -140,7 +160,27 @@ router.post("/requisitions/:id/checker2-review", async (req, res) => {
     }
   }
 
-  const [updated] = await db.update(requisitionsTable).set(updates).where(eq(requisitionsTable.id, id)).returning();
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx.update(requisitionsTable).set(updates).where(eq(requisitionsTable.id, id)).returning();
+    if (row && updates.status === "rejected") {
+      const rejectedAt = new Date();
+      await tx.insert(approvalNotesTable).values({
+        requisition_id: id,
+        note_number: "Rejected",
+        created_by_name: req.currentUser!.name,
+        created_at: rejectedAt,
+      });
+      await tx.insert(statusUpdatesTable).values({
+        requisition_id: id,
+        updated_by_name: req.currentUser!.name,
+        stage: "rejected",
+        notes: suggestion ? `Rejected by Checker: ${suggestion}` : "Rejected by Checker",
+        update_date: todayIST(),
+        created_at: rejectedAt,
+      });
+    }
+    return row;
+  });
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
   res.json(fmt(updated as unknown as Record<string, unknown>));
 });
@@ -183,19 +223,98 @@ router.post("/requisitions/:id/reject", async (req, res) => {
   const existing = await requireApprover(req, res, id);
   if (!existing) return;
   const { suggestion, approver_name } = req.body;
-  const [updated] = await db.update(requisitionsTable)
-    .set({
+  const rejectedAt = new Date();
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx.update(requisitionsTable)
+      .set({
       status: "rejected",
       approver_suggestion: suggestion ?? null,
-      approver_reviewed_at: new Date(),
+      approver_reviewed_at: rejectedAt,
       approver_status: "rejected",
       approver_name: approver_name ?? undefined,
       hold_reason: null,
       held_at: null,
-      updated_at: new Date(),
-    })
-    .where(eq(requisitionsTable.id, id)).returning();
+      updated_at: rejectedAt,
+      })
+      .where(eq(requisitionsTable.id, id)).returning();
+    if (row) {
+      await tx.insert(approvalNotesTable).values({
+        requisition_id: id,
+        note_number: "Rejected",
+        created_by_name: req.currentUser!.name,
+        created_at: rejectedAt,
+      });
+      await tx.insert(statusUpdatesTable).values({
+        requisition_id: id,
+        updated_by_name: req.currentUser!.name,
+        stage: "rejected",
+        notes: suggestion ? `Rejected by Approver: ${suggestion}` : "Rejected by Approver",
+        update_date: todayIST(),
+        created_at: rejectedAt,
+      });
+    }
+    return row;
+  });
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
+  res.json(fmt(updated as unknown as Record<string, unknown>));
+});
+
+router.post("/requisitions/:id/purchase-head-reject", async (req, res) => {
+  const id = Number(req.params.id);
+  if (req.currentUser?.role !== "purchase_head") {
+    res.status(403).json({ error: "Only Purchase Head can reject a requisition at any stage" });
+    return;
+  }
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid requisition ID" });
+    return;
+  }
+
+  const [existing] = await db.select().from(requisitionsTable).where(eq(requisitionsTable.id, id));
+  if (!existing) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
+  if (existing.status === "rejected") {
+    res.status(409).json({ error: "This requisition is already rejected" });
+    return;
+  }
+
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  const rejectedAt = new Date();
+  const rejectionNote = reason
+    ? `Rejected by Purchase Head: ${reason}`
+    : "Rejected by Purchase Head";
+
+  const updated = await db.transaction(async (tx) => {
+    const [requisition] = await tx
+      .update(requisitionsTable)
+      .set({ status: "rejected", updated_at: rejectedAt })
+      .where(eq(requisitionsTable.id, id))
+      .returning();
+    if (!requisition) return null;
+
+    await tx.insert(approvalNotesTable).values({
+      requisition_id: id,
+      note_number: "Rejected",
+      created_by_name: req.currentUser!.name,
+      created_at: rejectedAt,
+    });
+    await tx.insert(statusUpdatesTable).values({
+      requisition_id: id,
+      updated_by_name: req.currentUser!.name,
+      stage: "rejected",
+      notes: rejectionNote,
+      update_date: todayIST(),
+      created_at: rejectedAt,
+    });
+    return requisition;
+  });
+
+  if (!updated) {
+    res.status(404).json({ error: "Not found" });
+    return;
+  }
   res.json(fmt(updated as unknown as Record<string, unknown>));
 });
 

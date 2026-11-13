@@ -10,7 +10,7 @@ import {
   requisitionPartialRelationsTable,
   localPurchaseTagEventsTable,
 } from "@workspace/db";
-import { sql, eq, isNotNull, inArray, and, desc } from "drizzle-orm";
+import { sql, eq, ne, isNotNull, inArray, and, desc } from "drizzle-orm";
 import {
   computeCompliance,
   isBusinessDay,
@@ -32,12 +32,15 @@ router.get("/analytics/summary", async (_req, res) => {
   const urgentRow = await db
     .select({ count: sql<number>`COUNT(*)::int` })
     .from(requisitionsTable)
-    .where(eq(requisitionsTable.priority, "urgent"));
+    .where(and(
+      eq(requisitionsTable.priority, "urgent"),
+      ne(requisitionsTable.status, "rejected"),
+    ));
 
   const requisitionsWithQueriesRow = await db
     .select({ count: sql<number>`COUNT(*)::int` })
     .from(requisitionsTable)
-    .where(sql`${requisitionsTable.status} <> 'completed' AND EXISTS (
+    .where(sql`${requisitionsTable.status} NOT IN ('completed', 'rejected') AND EXISTS (
       WITH RECURSIVE ancestors(id) AS (
         SELECT parent_requisition_id FROM requisition_partial_relations WHERE child_requisition_id = ${requisitionsTable.id}
         UNION ALL
@@ -54,13 +57,20 @@ router.get("/analytics/summary", async (_req, res) => {
       avg: sql<number>`AVG(EXTRACT(EPOCH FROM (${requisitionsTable.approver_reviewed_at} - ${requisitionsTable.submitted_at}))/86400)::float`,
     })
     .from(requisitionsTable)
-    .where(isNotNull(requisitionsTable.approver_reviewed_at));
+    .where(and(
+      isNotNull(requisitionsTable.approver_reviewed_at),
+      ne(requisitionsTable.status, "rejected"),
+    ));
 
   const totalCostRow = await db
     .select({
       total: sql<number>`COALESCE(SUM(CASE WHEN ri.expected_cost_is_unit IS TRUE THEN ri.quantity * ri.expected_cost ELSE ri.expected_cost END), 0)::float`,
     })
-    .from(sql`requisition_items ri`);
+    .from(sql`requisition_items ri`)
+    .where(sql`EXISTS (
+      SELECT 1 FROM requisitions r
+      WHERE r.id = ri.requisition_id AND r.status <> 'rejected'
+    )`);
 
   const counts: Record<string, number> = {};
   let total = 0;
@@ -105,6 +115,7 @@ router.get("/analytics/resolution-times", async (_req, res) => {
       >`CASE WHEN ${requisitionsTable.approver_reviewed_at} IS NOT NULL AND ${requisitionsTable.submitted_at} IS NOT NULL THEN (EXTRACT(EPOCH FROM (${requisitionsTable.approver_reviewed_at} - ${requisitionsTable.submitted_at}))/86400)::float ELSE NULL END`,
     })
     .from(requisitionsTable)
+    .where(ne(requisitionsTable.status, "rejected"))
     .orderBy(sql`${requisitionsTable.created_at} DESC`)
     .limit(50);
 
@@ -134,7 +145,10 @@ router.get("/analytics/urgent", async (_req, res) => {
       >`CASE WHEN ${requisitionsTable.approver_reviewed_at} IS NOT NULL AND ${requisitionsTable.submitted_at} IS NOT NULL THEN (EXTRACT(EPOCH FROM (${requisitionsTable.approver_reviewed_at} - ${requisitionsTable.submitted_at}))/86400)::float ELSE NULL END`,
     })
     .from(requisitionsTable)
-    .where(eq(requisitionsTable.priority, "urgent"))
+    .where(and(
+      eq(requisitionsTable.priority, "urgent"),
+      ne(requisitionsTable.status, "rejected"),
+    ))
     .orderBy(sql`${requisitionsTable.created_at} DESC`);
 
   res.json(
@@ -167,6 +181,7 @@ router.get("/analytics/by-site", async (_req, res) => {
     })
     .from(requisitionsTable)
     .leftJoin(sitesTable, eq(requisitionsTable.site_id, sitesTable.id))
+    .where(ne(requisitionsTable.status, "rejected"))
     .groupBy(
       requisitionsTable.site_id,
       sql`COALESCE(${sitesTable.location}, 'Unspecified')`,
@@ -184,6 +199,7 @@ router.get("/analytics/by-project", async (_req, res) => {
     })
     .from(requisitionsTable)
     .leftJoin(projectsTable, eq(requisitionsTable.project_id, projectsTable.id))
+    .where(ne(requisitionsTable.status, "rejected"))
     .groupBy(requisitionsTable.project_id, projectsTable.name)
     .orderBy(sql`COUNT(DISTINCT ${requisitionsTable.id}) DESC`);
   res.json(rows);
@@ -225,7 +241,8 @@ router.get("/analytics/status-updates", async (_req, res) => {
     .innerJoin(
       requisitionsTable,
       eq(requisitionsTable.id, statusUpdatesTable.requisition_id),
-    );
+    )
+    .where(ne(requisitionsTable.status, "rejected"));
 
   // "Checked by Purchase" is the handoff from approver approval to Purchase
   // Head assignment, so calculate it from workflow timestamps, not a status
@@ -240,6 +257,7 @@ router.get("/analytics/status-updates", async (_req, res) => {
       and(
         isNotNull(requisitionsTable.approver_reviewed_at),
         isNotNull(requisitionsTable.assigned_at),
+        ne(requisitionsTable.status, "rejected"),
       ),
     );
 
@@ -463,7 +481,10 @@ router.get("/analytics/overdue-updates", async (_req, res) => {
           })
           .from(statusUpdatesTable)
           .where(
-            inArray(statusUpdatesTable.requisition_id, Array.from(lineageIds)),
+            and(
+              inArray(statusUpdatesTable.requisition_id, Array.from(lineageIds)),
+              ne(statusUpdatesTable.stage, "rejected"),
+            ),
           )
       : [];
   const latestUpdateByRequisition = new Map<number, Date>();
@@ -565,7 +586,10 @@ router.get("/analytics/purchase-member-daily-updates", async (req, res) => {
   const statusRows = await db
     .select({ requisition_id: statusUpdatesTable.requisition_id, created_at: statusUpdatesTable.created_at })
     .from(statusUpdatesTable)
-    .where(inArray(statusUpdatesTable.requisition_id, Array.from(lineageIds)));
+    .where(and(
+      inArray(statusUpdatesTable.requisition_id, Array.from(lineageIds)),
+      ne(statusUpdatesTable.stage, "rejected"),
+    ));
   const latestUpdateById = new Map<number, Date>();
   for (const update of statusRows) {
     const existing = latestUpdateById.get(update.requisition_id);
@@ -649,7 +673,7 @@ router.get("/reports/requisitions.csv", async (req, res) => {
     r.status,
     r.assigned_to_name ?? "",
     r.created_at.toISOString(),
-    r.completed_at?.toISOString() ?? "",
+    r.status === "rejected" ? "" : r.completed_at?.toISOString() ?? "",
   ]);
 
   const csv = [header, ...csvRows]
