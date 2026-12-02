@@ -32,7 +32,6 @@ import {
   sql,
   inArray,
   or,
-  notInArray,
   isNull,
   desc,
 } from "drizzle-orm";
@@ -261,9 +260,14 @@ async function getRelationLineage(id: number) {
 }
 
 async function getActiveItems(id: number) {
-  const movedItemRows = await db
+  const [requisition] = await db
+    .select({ status: requisitionsTable.status })
+    .from(requisitionsTable)
+    .where(eq(requisitionsTable.id, id));
+  const relationItemRows = await db
     .select({
       parent_item_id: requisitionPartialRelationItemsTable.parent_item_id,
+      child_item_id: requisitionPartialRelationItemsTable.child_item_id,
     })
     .from(requisitionPartialRelationItemsTable)
     .innerJoin(
@@ -274,20 +278,43 @@ async function getActiveItems(id: number) {
       ),
     )
     .where(eq(requisitionPartialRelationsTable.parent_requisition_id, id));
-  const movedItemIds = movedItemRows.map((row) => row.parent_item_id);
-
-  return db
+  const items = await db
     .select()
     .from(requisitionItemsTable)
-    .where(
-      movedItemIds.length > 0
-        ? and(
-            eq(requisitionItemsTable.requisition_id, id),
-            notInArray(requisitionItemsTable.id, movedItemIds),
-          )
-        : eq(requisitionItemsTable.requisition_id, id),
-    )
+    .where(eq(requisitionItemsTable.requisition_id, id))
     .orderBy(requisitionItemsTable.sort_order);
+  if (relationItemRows.length === 0) return items;
+
+  const childItems = await db
+    .select()
+    .from(requisitionItemsTable)
+    .where(inArray(requisitionItemsTable.id, relationItemRows.map((row) => row.child_item_id)));
+  const parentItemsById = new Map(items.map((item) => [item.id, item]));
+  const childItemsById = new Map(childItems.map((item) => [item.id, item]));
+  const linkedParentItemIds = new Set(relationItemRows.map((row) => row.parent_item_id));
+  const partiallyFulfilledItemIds = new Set(
+    relationItemRows.flatMap((row) => {
+      const parentItem = parentItemsById.get(row.parent_item_id);
+      const childItem = childItemsById.get(row.child_item_id);
+      if (!parentItem || !childItem) return [];
+      return Number(parentItem.quantity) !== Number(childItem.quantity) ||
+        parentItem.expected_cost !== childItem.expected_cost
+        ? [parentItem.id]
+        : [];
+    }),
+  );
+
+  if (
+    requisition?.status === "completed" &&
+    linkedParentItemIds.size === items.length &&
+    partiallyFulfilledItemIds.size === 0
+  ) {
+    for (const itemId of linkedParentItemIds) partiallyFulfilledItemIds.add(itemId);
+  }
+
+  return items.filter(
+    (item) => !linkedParentItemIds.has(item.id) || partiallyFulfilledItemIds.has(item.id),
+  );
 }
 
 async function getLocalPurchaseTagState(requisitionId: number) {

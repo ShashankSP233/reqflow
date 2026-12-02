@@ -360,6 +360,8 @@ export interface ApproverActionInput {
 export interface AssignInput {
   assigned_to_id: number;
   assigned_to_name: string;
+  /** Optional instructions for the assigned Purchase Member. */
+  assignment_note?: string;
 }
 
 export interface Asset {
@@ -384,9 +386,17 @@ export interface AssetInput {
   project_id?: number | null;
 }
 
+export type PartialCloseInputFulfilledItemQuantitiesItem = {
+  item_id: number;
+  /** @exclusiveMinimum 0 */
+  fulfilled_quantity: number;
+};
+
 export interface PartialCloseInput {
   /** @minItems 1 */
   fulfilled_item_ids: number[];
+  /** Fulfilled quantities for the selected items. Omit to fulfill each selected item in full. */
+  fulfilled_item_quantities?: PartialCloseInputFulfilledItemQuantitiesItem[];
   /** @minLength 1 */
   closure_note: string;
 }

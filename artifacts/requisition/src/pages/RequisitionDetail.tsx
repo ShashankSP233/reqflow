@@ -107,6 +107,7 @@ export default function RequisitionDetail() {
   const [rejecting, setRejecting] = useState(false);
   const [rejectionReason, setRejectionReason] = useState("");
   const [fulfilledItemIds, setFulfilledItemIds] = useState<number[]>([]);
+  const [fulfilledQuantities, setFulfilledQuantities] = useState<Record<number, string>>({});
   const [partialCloseNote, setPartialCloseNote] = useState("");
   const [replyQueryId, setReplyQueryId] = useState<number | null>(null);
   const [replyFile, setReplyFile] = useState<File | null>(null);
@@ -244,7 +245,7 @@ export default function RequisitionDetail() {
   const holdForm = useForm({ defaultValues: { reason: "" } });
   const queryForm = useForm({ defaultValues: { message: "" } });
   const replyForm = useForm({ defaultValues: { message: "" } });
-  const assignForm = useForm({ defaultValues: { assigned_to_id: "", assigned_to_name: "" } });
+  const assignForm = useForm({ defaultValues: { assigned_to_id: "", assigned_to_name: "", assignment_note: "" } });
   const statusForm = useForm({ defaultValues: { stage: "checked", notes: "" } });
   const [editItems, setEditItems] = useState<Array<{ tempId: string;id: number; item_name: string; quantity: string; unit: string; reference_no: string; expected_cost: string; description: string; remark: string; asset_id: string; asset_name: string }>>([]);
   const approvalNoteForm = useForm({ defaultValues: { note_number: "" } });
@@ -297,16 +298,44 @@ export default function RequisitionDetail() {
   const canPurchaseHeadReject = isPurchaseHead && req.status !== "rejected";
   const hasPreparedCompletion = req.status === "completed" && !!req.completed_at &&
     req.status_updates?.some((update) => !update.inherited && update.stage === "prepared") === true;
-  const remainingItemCount = (req.items?.length ?? 0) - fulfilledItemIds.length;
+  const purchaseAssignmentNote = req.status_updates
+    ?.filter((update) => !update.inherited && update.stage === "assigned")
+    .slice(-1)[0]?.notes ?? null;
+  const visibleStatusUpdates = req.status_updates?.filter((update) => update.stage !== "assigned") ?? [];
+  const remainingItemCount = (req.items ?? []).filter((item) => {
+    if (!fulfilledItemIds.includes(item.id)) return true;
+    return Number(fulfilledQuantities[item.id]) < Number(item.quantity);
+  }).length;
+  const hasInvalidFulfilledQuantities = (req.items ?? [])
+    .filter((item) => fulfilledItemIds.includes(item.id))
+    .some((item) => {
+      const quantity = Number(fulfilledQuantities[item.id]);
+      return !Number.isFinite(quantity) ||
+        quantity <= 0 ||
+        quantity > Number(item.quantity) ||
+        Math.abs(quantity * 1000 - Math.round(quantity * 1000)) > 1e-7;
+    });
 
-  function toggleFulfilledItem(itemId: number, checked: boolean) {
+  function toggleFulfilledItem(item: { id: number; quantity: number }, checked: boolean) {
     setFulfilledItemIds((current) => checked
-      ? [...current, itemId]
-      : current.filter((id) => id !== itemId));
+      ? [...current, item.id]
+      : current.filter((id) => id !== item.id));
+    setFulfilledQuantities((current) => {
+      if (!checked) {
+        const next = { ...current };
+        delete next[item.id];
+        return next;
+      }
+      return { ...current, [item.id]: String(item.quantity) };
+    });
   }
 
   function submitPartialClose() {
-    if (fulfilledItemIds.length === 0 || remainingItemCount === 0) {
+    if (fulfilledItemIds.length === 0 || hasInvalidFulfilledQuantities) {
+      toast({ title: "Enter a valid fulfilled quantity for each selected item", variant: "destructive" });
+      return;
+    }
+    if (remainingItemCount === 0) {
       toast({ title: "Select fulfilled items and leave at least one remaining item", variant: "destructive" });
       return;
     }
@@ -314,11 +343,19 @@ export default function RequisitionDetail() {
       toast({ title: "Approval / Closure Note is required", variant: "destructive" });
       return;
     }
-    partialCloseMut.mutate({ id, data: { fulfilled_item_ids: fulfilledItemIds, closure_note: partialCloseNote.trim() } }, {
+    partialCloseMut.mutate({ id, data: {
+      fulfilled_item_ids: fulfilledItemIds,
+      fulfilled_item_quantities: fulfilledItemIds.map((itemId) => ({
+        item_id: itemId,
+        fulfilled_quantity: Number(fulfilledQuantities[itemId]),
+      })),
+      closure_note: partialCloseNote.trim(),
+    } }, {
       onSuccess: (child) => {
         invalidate();
         setPartialCloseOpen(false);
         setFulfilledItemIds([]);
+        setFulfilledQuantities({});
         setPartialCloseNote("");
         toast({ title: "Requisition partially closed", description: `Remaining items moved to ${child.ref_number}.` });
       },
@@ -897,25 +934,43 @@ export default function RequisitionDetail() {
           )}
 
           {isPurchaseHead && req.status === "approved" && (
-            <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
+            <Dialog open={assignOpen} onOpenChange={(open) => {
+              setAssignOpen(open);
+              if (!open) assignForm.reset();
+            }}>
               <DialogTrigger asChild>
                 <Button size="sm" variant="outline" data-testid="button-assign">Assign to Team</Button>
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader><DialogTitle>Assign to Purchase Member</DialogTitle></DialogHeader>
                 <div className="space-y-3 mt-2">
-                  <Select onValueChange={(v) => {
+                  <Select value={assignForm.watch("assigned_to_id")} onValueChange={(v) => {
                     const u = purchaseMembers.find(m => String(m.id) === v);
                     if (u) { assignForm.setValue("assigned_to_id", v); assignForm.setValue("assigned_to_name", u.name); }
                   }}>
                     <SelectTrigger data-testid="select-purchase-member"><SelectValue placeholder="Select team member" /></SelectTrigger>
                     <SelectContent>{purchaseMembers.map(m => <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>)}</SelectContent>
                   </Select>
+                  <div className="space-y-1.5">
+                    <label htmlFor="assignment-note" className="text-sm font-medium">Instructions for Purchase Member (optional)</label>
+                    <Textarea
+                      id="assignment-note"
+                      rows={3}
+                      maxLength={2000}
+                      placeholder="e.g. On priority; check port inventory first or verify stock in the ERP."
+                      {...assignForm.register("assignment_note")}
+                      data-testid="input-assignment-note"
+                    />
+                  </div>
                   <Button className="w-full" disabled={assignMut.isPending} onClick={() => {
                     const vals = assignForm.getValues();
                     if (!vals.assigned_to_id) { toast({ title: "Select a team member", variant: "destructive" }); return; }
-                    assignMut.mutate({ id, data: { assigned_to_id: Number(vals.assigned_to_id), assigned_to_name: vals.assigned_to_name } }, {
-                      onSuccess: () => { invalidate(); setAssignOpen(false); toast({ title: "Assigned to purchase team" }); },
+                    assignMut.mutate({ id, data: {
+                      assigned_to_id: Number(vals.assigned_to_id),
+                      assigned_to_name: vals.assigned_to_name,
+                      assignment_note: vals.assignment_note.trim() || undefined,
+                    } }, {
+                      onSuccess: () => { invalidate(); setAssignOpen(false); assignForm.reset(); toast({ title: "Assigned to purchase team" }); },
                     });
                   }} data-testid="button-confirm-assign">Assign</Button>
                 </div>
@@ -924,7 +979,7 @@ export default function RequisitionDetail() {
           )}
 
           {canPartialClose && (
-            <Dialog open={partialCloseOpen} onOpenChange={(open) => { setPartialCloseOpen(open); if (!open) { setFulfilledItemIds([]); setPartialCloseNote(""); } }}>
+            <Dialog open={partialCloseOpen} onOpenChange={(open) => { setPartialCloseOpen(open); if (!open) { setFulfilledItemIds([]); setFulfilledQuantities({}); setPartialCloseNote(""); } }}>
               <DialogTrigger asChild>
                 <Button size="sm" variant="outline" className="gap-1.5" data-testid="button-partial-close">
                   <FileCheck className="w-3.5 h-3.5" />Partially Close
@@ -933,14 +988,38 @@ export default function RequisitionDetail() {
               <DialogContent className="max-w-lg">
                 <DialogHeader><DialogTitle>Partially Close {req.ref_number}</DialogTitle></DialogHeader>
                 <div className="space-y-3 mt-2">
-                  <p className="text-sm text-muted-foreground">Select the items that have been fulfilled. The remaining items will continue in a linked requisition.</p>
+                  <p className="text-sm text-muted-foreground">Select fulfilled items and enter the quantity provided. Any outstanding quantities and items will continue in a linked requisition.</p>
                   <div className="max-h-[50vh] space-y-2 overflow-y-auto">
                     {(req.items ?? []).map((item) => (
-                      <label key={item.id} className="flex items-center gap-3 rounded-md border p-3 cursor-pointer">
-                        <Checkbox checked={fulfilledItemIds.includes(item.id)} onCheckedChange={(checked) => toggleFulfilledItem(item.id, checked === true)} />
+                      <div key={item.id} className="flex items-center gap-3 rounded-md border p-3">
+                        <Checkbox
+                          aria-label={`Mark ${item.item_name} as fulfilled`}
+                          checked={fulfilledItemIds.includes(item.id)}
+                          onCheckedChange={(checked) => toggleFulfilledItem(item, checked === true)}
+                        />
                         <span className="flex-1 text-sm font-medium">{item.item_name}</span>
-                        <span className="text-sm text-muted-foreground">{item.quantity}{item.unit ? ` ${item.unit}` : ""}</span>
-                      </label>
+                        {fulfilledItemIds.includes(item.id) ? (
+                          <span className="flex items-center gap-1">
+                            <Input
+                              type="number"
+                              min="0.001"
+                              max={item.quantity}
+                              step="0.001"
+                              aria-label={`Quantity fulfilled for ${item.item_name}`}
+                              className="w-28"
+                              value={fulfilledQuantities[item.id] ?? ""}
+                              onChange={(event) => setFulfilledQuantities((current) => ({
+                                ...current,
+                                [item.id]: event.target.value,
+                              }))}
+                              data-testid={`input-partial-close-qty-${item.id}`}
+                            />
+                            <span className="text-sm text-muted-foreground">{item.unit ?? ""} / {item.quantity}</span>
+                          </span>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">{item.quantity}{item.unit ? ` ${item.unit}` : ""}</span>
+                        )}
+                      </div>
                     ))}
                   </div>
                   <p className="text-sm text-muted-foreground">Remaining items: <span className="font-semibold text-foreground">{remainingItemCount}</span></p>
@@ -948,7 +1027,7 @@ export default function RequisitionDetail() {
                     <label htmlFor="partial-close-note" className="text-sm font-medium">Approval / Closure Note</label>
                     <Textarea id="partial-close-note" value={partialCloseNote} onChange={(event) => setPartialCloseNote(event.target.value)} placeholder="Enter the approval or closure note" data-testid="input-partial-close-note" />
                   </div>
-                  <Button className="w-full" disabled={partialCloseMut.isPending || fulfilledItemIds.length === 0 || remainingItemCount === 0 || !partialCloseNote.trim()} onClick={submitPartialClose} data-testid="button-confirm-partial-close">
+                  <Button className="w-full" disabled={partialCloseMut.isPending || fulfilledItemIds.length === 0 || hasInvalidFulfilledQuantities || remainingItemCount === 0 || !partialCloseNote.trim()} onClick={submitPartialClose} data-testid="button-confirm-partial-close">
                     {partialCloseMut.isPending ? "Partially Closing..." : "Partially Close"}
                   </Button>
                 </div>
@@ -1224,7 +1303,7 @@ export default function RequisitionDetail() {
             { label: "Checker 1", name: req.checker1_name, status: req.checker1_status, time: req.checker1_reviewed_at, note: req.checker1_suggestion },
             { label: "Checker 2", name: req.checker2_name, status: req.checker2_status, time: req.checker2_reviewed_at, note: req.checker2_suggestion },
             { label: "Approver", name: req.approver_name, status: req.approver_status, time: req.approver_reviewed_at, note: req.approver_suggestion },
-            { label: "Purchase Head", name: req.purchase_head_name, status: req.purchase_head_name ? "assigned" : null, time: req.assigned_at, note: null },
+            { label: "Purchase Head", name: req.purchase_head_name, status: req.purchase_head_name ? "assigned" : null, time: req.assigned_at, note: purchaseAssignmentNote },
             { label: "Assigned To", name: req.assigned_to_name, status: req.assigned_to_name ? "in_progress" : null, time: req.assigned_at, note: null },
             { label: "Completed (Prepared)", name: hasPreparedCompletion ? req.assigned_to_name : null, status: hasPreparedCompletion ? "completed" : null, time: hasPreparedCompletion ? req.completed_at : null, note: null },
           ].map((step, i) => (
@@ -1493,13 +1572,13 @@ export default function RequisitionDetail() {
             </Dialog>
           )}
 
-          {!req.status_updates?.length ? (
+          {!visibleStatusUpdates.length ? (
             <div className="text-center py-10 text-muted-foreground text-sm border rounded-lg">
               No status updates yet.
             </div>
           ) : (
             <div className="space-y-2">
-              {req.status_updates.map((u) => (
+              {visibleStatusUpdates.map((u) => (
                 <div
                   key={u.id}
                   className="flex gap-3 items-start p-3 rounded-lg border"

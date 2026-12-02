@@ -996,7 +996,8 @@ export const AssignRequisitionParams = zod.object({
 
 export const AssignRequisitionBody = zod.object({
   "assigned_to_id": zod.int(),
-  "assigned_to_name": zod.string()
+  "assigned_to_name": zod.string(),
+  "assignment_note": zod.string().max(2000).optional().describe('Optional instructions for the assigned Purchase Member.')
 })
 
 export const AssignRequisitionResponse = zod.object({
@@ -1208,11 +1209,18 @@ export const PartialCloseRequisitionParams = zod.object({
 })
 
 
+export const partialCloseRequisitionBodyFulfilledItemQuantitiesItemFulfilledQuantityExclusiveMin = 0;
+export const partialCloseRequisitionBodyFulfilledItemQuantitiesItemFulfilledQuantityMultipleOf = 0.001;
+
 
 
 
 export const PartialCloseRequisitionBody = zod.object({
   "fulfilled_item_ids": zod.array(zod.int()).min(1),
+  "fulfilled_item_quantities": zod.array(zod.object({
+  "item_id": zod.int(),
+  "fulfilled_quantity": zod.number().gt(partialCloseRequisitionBodyFulfilledItemQuantitiesItemFulfilledQuantityExclusiveMin).multipleOf(partialCloseRequisitionBodyFulfilledItemQuantitiesItemFulfilledQuantityMultipleOf)
+})).optional().describe('Fulfilled quantities for the selected items. Omit to fulfill each selected item in full.'),
   "closure_note": zod.string().min(1)
 })
 

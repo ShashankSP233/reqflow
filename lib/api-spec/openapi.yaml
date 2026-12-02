@@ -1771,6 +1771,10 @@ components:
           type: integer
         assigned_to_name:
           type: string
+        assignment_note:
+          type: string
+          maxLength: 2000
+          description: Optional instructions for the assigned Purchase Member.
 
     Asset:
       type: object
@@ -1807,6 +1811,19 @@ components:
           minItems: 1
           items:
             type: integer
+        fulfilled_item_quantities:
+          type: array
+          description: Fulfilled quantities for the selected items. Omit to fulfill each selected item in full.
+          items:
+            type: object
+            required: [item_id, fulfilled_quantity]
+            properties:
+              item_id:
+                type: integer
+              fulfilled_quantity:
+                type: number
+                exclusiveMinimum: 0
+                multipleOf: 0.001
         closure_note:
           type: string
           minLength: 1

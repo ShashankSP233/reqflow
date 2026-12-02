@@ -359,15 +359,31 @@ router.post("/requisitions/:id/assign", async (req, res) => {
     res.status(403).json({ error: "Only Purchase Head can assign a requisition" });
     return;
   }
-  const { assigned_to_id, assigned_to_name } = req.body;
+  const { assigned_to_id, assigned_to_name, assignment_note } = req.body;
   if (!assigned_to_id || !assigned_to_name) { res.status(400).json({ error: "assigned_to_id and assigned_to_name required" }); return; }
-  const [updated] = await db.update(requisitionsTable)
-    .set({
-      assigned_to_id, assigned_to_name, assigned_at: new Date(), status: "in_progress", updated_at: new Date(),
-      purchase_head_id: req.currentUser?.id ?? null,
-      purchase_head_name: req.currentUser?.name ?? null,
-    })
-    .where(eq(requisitionsTable.id, id)).returning();
+  if (assignment_note !== undefined && (typeof assignment_note !== "string" || assignment_note.length > 2000)) {
+    res.status(400).json({ error: "assignment_note must be a string of at most 2000 characters" });
+    return;
+  }
+  const note = typeof assignment_note === "string" ? assignment_note.trim() : "";
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx.update(requisitionsTable)
+      .set({
+        assigned_to_id, assigned_to_name, assigned_at: new Date(), status: "in_progress", updated_at: new Date(),
+        purchase_head_id: req.currentUser?.id ?? null,
+        purchase_head_name: req.currentUser?.name ?? null,
+      })
+      .where(eq(requisitionsTable.id, id)).returning();
+    if (!row) return null;
+    await tx.insert(statusUpdatesTable).values({
+      requisition_id: id,
+      updated_by_name: req.currentUser!.name,
+      stage: "assigned",
+      notes: note || null,
+      update_date: todayIST(),
+    });
+    return row;
+  });
   if (!updated) { res.status(404).json({ error: "Not found" }); return; }
   res.json(fmt(updated as unknown as Record<string, unknown>));
 });
@@ -406,6 +422,7 @@ router.post("/requisitions/:id/approval-notes", async (req, res) => {
 router.post("/requisitions/:id/partial-close", async (req, res) => {
   const id = Number(req.params.id);
   const fulfilledItemIds = req.body?.fulfilled_item_ids;
+  const rawFulfilledItemQuantities = req.body?.fulfilled_item_quantities;
   const closureNote = typeof req.body?.closure_note === "string" ? req.body.closure_note.trim() : "";
 
   if (req.currentUser?.role !== "purchase_head") {
@@ -419,6 +436,30 @@ router.post("/requisitions/:id/partial-close", async (req, res) => {
   if (!closureNote) {
     res.status(400).json({ error: "An approval/closure note is required to partially close this requisition" });
     return;
+  }
+
+  const fulfilledQuantityByItemId = new Map<number, number>();
+  if (rawFulfilledItemQuantities !== undefined) {
+    if (!Array.isArray(rawFulfilledItemQuantities)) {
+      res.status(400).json({ error: "fulfilled_item_quantities must be an array" });
+      return;
+    }
+    for (const entry of rawFulfilledItemQuantities) {
+      const quantityEntry = entry as Record<string, unknown> | null;
+      if (
+        quantityEntry === null ||
+        typeof quantityEntry !== "object" ||
+        typeof quantityEntry.item_id !== "number" ||
+        !Number.isInteger(quantityEntry.item_id) ||
+        typeof quantityEntry.fulfilled_quantity !== "number" ||
+        !Number.isFinite(quantityEntry.fulfilled_quantity) ||
+        fulfilledQuantityByItemId.has(quantityEntry.item_id)
+      ) {
+        res.status(400).json({ error: "Each fulfilled item quantity must have a unique integer item_id and numeric fulfilled_quantity" });
+        return;
+      }
+      fulfilledQuantityByItemId.set(quantityEntry.item_id, quantityEntry.fulfilled_quantity);
+    }
   }
 
   try {
@@ -438,9 +479,62 @@ router.post("/requisitions/:id/partial-close", async (req, res) => {
         .where(eq(requisitionItemsTable.requisition_id, id));
       const selectedIds = new Set(fulfilledItemIds as number[]);
       const fulfilledItems = parentItems.filter(item => selectedIds.has(item.id));
-      const remainingItems = parentItems.filter(item => !selectedIds.has(item.id));
 
       if (fulfilledItems.length !== selectedIds.size) throw new Error("INVALID_ITEMS");
+      if (
+        rawFulfilledItemQuantities !== undefined &&
+        (
+          fulfilledQuantityByItemId.size !== selectedIds.size ||
+          [...selectedIds].some(itemId => !fulfilledQuantityByItemId.has(itemId))
+        )
+      ) {
+        throw new Error("INVALID_QUANTITIES");
+      }
+
+      const fulfilledExpectedCostByItemId = new Map<number, string>();
+      const partiallyFulfilledItemIds = new Set<number>();
+      const remainingItems = parentItems.flatMap(item => {
+        const isSelected = selectedIds.has(item.id);
+        const fulfilledQuantity = isSelected
+          ? fulfilledQuantityByItemId.get(item.id) ?? Number(item.quantity)
+          : 0;
+        const requestedQuantity = Number(item.quantity);
+        if (
+          isSelected &&
+          (
+            !Number.isFinite(requestedQuantity) ||
+            requestedQuantity <= 0 ||
+            !Number.isFinite(fulfilledQuantity) ||
+            fulfilledQuantity <= 0 ||
+            fulfilledQuantity > requestedQuantity ||
+            Math.abs(fulfilledQuantity * 1000 - Math.round(fulfilledQuantity * 1000)) > 1e-7
+          )
+        ) {
+          throw new Error("INVALID_QUANTITIES");
+        }
+        const remainingQuantity = isSelected
+          ? (Math.round(requestedQuantity * 1000) - Math.round(fulfilledQuantity * 1000)) / 1000
+          : requestedQuantity;
+        if (isSelected && remainingQuantity > 0) {
+          partiallyFulfilledItemIds.add(item.id);
+        }
+        let remainingExpectedCost = item.expected_cost;
+        if (
+          isSelected &&
+          remainingQuantity > 0 &&
+          item.expected_cost !== null &&
+          item.expected_cost_is_unit !== true
+        ) {
+          const totalCents = Math.round(Number(item.expected_cost) * 100);
+          const fulfilledCents = Math.round(totalCents * fulfilledQuantity / requestedQuantity);
+          fulfilledExpectedCostByItemId.set(item.id, (fulfilledCents / 100).toFixed(2));
+          remainingExpectedCost = ((totalCents - fulfilledCents) / 100).toFixed(2);
+        }
+        return remainingQuantity > 0
+          ? [{ item, remainingQuantity, remainingExpectedCost }]
+          : [];
+      });
+
       if (fulfilledItems.length === 0 || remainingItems.length === 0) throw new Error("INVALID_SPLIT");
 
       const [previousRelation] = await tx
@@ -505,17 +599,17 @@ router.post("/requisitions/:id/partial-close", async (req, res) => {
       const childItems = await tx.insert(requisitionItemsTable).values(
         remainingItems.map(item => ({
           requisition_id: child.id,
-          item_name: item.item_name,
-          quantity: item.quantity,
-          unit: item.unit,
-          reference_no: item.reference_no,
-          expected_cost: item.expected_cost,
-          expected_cost_is_unit: item.expected_cost_is_unit,
-          description: item.description,
-          remark: item.remark,
-          asset_id: item.asset_id,
-          asset_name: item.asset_name,
-          sort_order: item.sort_order,
+          item_name: item.item.item_name,
+          quantity: String(item.remainingQuantity),
+          unit: item.item.unit,
+          reference_no: item.item.reference_no,
+          expected_cost: item.remainingExpectedCost,
+          expected_cost_is_unit: item.item.expected_cost_is_unit,
+          description: item.item.description,
+          remark: item.item.remark,
+          asset_id: item.item.asset_id,
+          asset_name: item.item.asset_name,
+          sort_order: item.item.sort_order,
         })),
       ).returning();
 
@@ -528,15 +622,32 @@ router.post("/requisitions/:id/partial-close", async (req, res) => {
         created_by: req.currentUser!.id,
       }).returning();
 
-      await tx.insert(requisitionPartialRelationItemsTable).values(
-        remainingItems.map((item, index) => ({
+      const movedItemRelations = remainingItems.flatMap((item, index) =>
+        partiallyFulfilledItemIds.has(item.item.id)
+          ? []
+          : [{
           relation_id: relation.id,
-          parent_item_id: item.id,
+          parent_item_id: item.item.id,
           child_item_id: childItems[index].id,
-        })),
+          }],
       );
+      if (movedItemRelations.length > 0) {
+        await tx.insert(requisitionPartialRelationItemsTable).values(movedItemRelations);
+      }
 
       const now = new Date();
+      for (const item of fulfilledItems) {
+        const fulfilledQuantity = fulfilledQuantityByItemId.get(item.id);
+        if (fulfilledQuantity !== undefined && fulfilledQuantity < Number(item.quantity)) {
+          const fulfilledExpectedCost = fulfilledExpectedCostByItemId.get(item.id);
+          await tx.update(requisitionItemsTable)
+            .set({
+              quantity: String(fulfilledQuantity),
+              ...(fulfilledExpectedCost !== undefined ? { expected_cost: fulfilledExpectedCost } : {}),
+            })
+            .where(eq(requisitionItemsTable.id, item.id));
+        }
+      }
       await tx.update(requisitionsTable)
         .set({ status: "completed", completed_at: now, updated_at: now })
         .where(eq(requisitionsTable.id, id));
@@ -563,6 +674,7 @@ router.post("/requisitions/:id/partial-close", async (req, res) => {
     if (message === "ALREADY_COMPLETED") { res.status(409).json({ error: "This requisition is already completed" }); return; }
     if (message === "INVALID_STATUS") { res.status(400).json({ error: "Only an in-progress requisition can be partially closed" }); return; }
     if (message === "INVALID_ITEMS") { res.status(400).json({ error: "Selected items must belong to this requisition" }); return; }
+    if (message === "INVALID_QUANTITIES") { res.status(400).json({ error: "Fulfilled quantities must be positive, no greater than the requested quantities, and use at most three decimal places" }); return; }
     if (message === "INVALID_SPLIT") { res.status(400).json({ error: "Select fulfilled items and leave at least one remaining item" }); return; }
     res.status(500).json({ error: "Failed to partially close requisition" });
   }
