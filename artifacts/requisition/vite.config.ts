@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, searchForWorkspaceRoot } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
@@ -68,6 +68,7 @@ export default defineConfig({
     },
     fs: {
       strict: true,
+      allow: [searchForWorkspaceRoot(path.resolve(import.meta.dirname, "..", ".."))],
     },
     proxy: {
       // Local dev only: forwards /api/* to the API server so the browser
