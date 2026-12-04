@@ -5,8 +5,8 @@ import fs from "fs";
 import { db } from "@workspace/db";
 import { attachmentsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
+import { UPLOADS_DIR } from "../lib/uploads-dir";
 
-const UPLOADS_DIR = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 const storage = multer.diskStorage({
