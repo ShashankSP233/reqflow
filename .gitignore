@@ -41,6 +41,7 @@ Thumbs.db
 .upm/
 
 # Runtime uploaded files
+uploads/
 artifacts/api-server/uploads/
 
 

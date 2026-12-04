@@ -5,7 +5,7 @@ import fs from "fs";
 import { db } from "@workspace/db";
 import { attachmentsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { UPLOADS_DIR } from "../lib/uploads-dir";
+import { findUploadFile, UPLOADS_DIR } from "../lib/uploads-dir";
 
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
@@ -56,8 +56,8 @@ router.delete("/attachments/:id", async (req, res) => {
   const id = Number(req.params.id);
   const [att] = await db.select().from(attachmentsTable).where(eq(attachmentsTable.id, id)).limit(1);
   if (att) {
-    const filePath = path.join(UPLOADS_DIR, att.filename);
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    const filePath = findUploadFile(att.filename);
+    if (filePath) fs.unlinkSync(filePath);
     await db.delete(attachmentsTable).where(eq(attachmentsTable.id, id));
   }
   res.status(204).send();
@@ -65,8 +65,8 @@ router.delete("/attachments/:id", async (req, res) => {
 
 // Serve uploaded files
 router.get("/files/:filename", (req, res) => {
-  const filePath = path.join(UPLOADS_DIR, req.params.filename);
-  if (!fs.existsSync(filePath)) { res.status(404).json({ error: "File not found" }); return; }
+  const filePath = findUploadFile(req.params.filename);
+  if (!filePath) { res.status(404).json({ error: "File not found" }); return; }
   res.sendFile(filePath);
 });
 

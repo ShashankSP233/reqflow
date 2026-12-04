@@ -1,7 +1,12 @@
 import path from "path";
+import fs from "fs";
 
-// Keep uploaded files beside the API package so the storage location does not
-// change when PM2 is started from a different working directory.
-export const UPLOADS_DIR = path.resolve(
-  process.env["REQFLOW_UPLOADS_DIR"] ?? path.join(import.meta.dirname, "../../uploads"),
-);
+// Keep uploads in the API package, independent of the working directory PM2 uses.
+export const UPLOADS_DIR = path.resolve(import.meta.dirname, "../../uploads");
+
+export function findUploadFile(filename: string): string | undefined {
+  if (!filename || path.basename(filename) !== filename) return undefined;
+
+  const filePath = path.join(UPLOADS_DIR, filename);
+  return fs.existsSync(filePath) ? filePath : undefined;
+}

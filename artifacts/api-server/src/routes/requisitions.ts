@@ -1,8 +1,6 @@
-import path from "path";
-import fs from "fs";
 import { createRequire } from "module";
 import PDFDocument from "pdfkit";
-import { UPLOADS_DIR } from "../lib/uploads-dir";
+import { findUploadFile } from "../lib/uploads-dir";
 
 const require = createRequire(import.meta.url);
 const { ZipArchive } = require("archiver");
@@ -2032,9 +2030,9 @@ router.get("/requisitions/:id/download", async (req, res) => {
   // ── Requisition attachments ────────────────────────────────────────────────
 
   for (const attachment of attachments) {
-    const filePath = path.join(UPLOADS_DIR, attachment.filename);
+    const filePath = findUploadFile(attachment.filename);
 
-    if (fs.existsSync(filePath)) {
+    if (filePath) {
       archive.file(filePath, {
         name: `attachments/requisition/${attachment.original_name}`,
       });
@@ -2044,9 +2042,9 @@ router.get("/requisitions/:id/download", async (req, res) => {
   // ── Query-reply attachments ────────────────────────────────────────────────
 
   for (const attachment of replyAttachments) {
-    const filePath = path.join(UPLOADS_DIR, attachment.filename);
+    const filePath = findUploadFile(attachment.filename);
 
-    if (fs.existsSync(filePath)) {
+    if (filePath) {
       archive.file(filePath, {
         name: `attachments/query-replies/${attachment.original_name}`,
       });
