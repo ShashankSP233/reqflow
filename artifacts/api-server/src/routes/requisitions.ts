@@ -2000,6 +2000,19 @@ router.get("/requisitions/:id/download", async (req, res) => {
     "_",
   );
 
+  // AppNote requests the generated print itself using Accept: application/pdf.
+  // Keep the existing ZIP response as the default for browser downloads.
+  const acceptsPdf = (req.get("accept") || "")
+    .split(",")
+    .some((type) => type.trim().split(";")[0].toLowerCase() === "application/pdf");
+  if (acceptsPdf) {
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="${safeRef}.pdf"`);
+    res.setHeader("Content-Length", pdfBuffer.length);
+    res.send(pdfBuffer);
+    return;
+  }
+
   res.setHeader("Content-Type", "application/zip");
 
   res.setHeader("Content-Disposition", `attachment; filename="${safeRef}.zip"`);
