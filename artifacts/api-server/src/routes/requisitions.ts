@@ -1347,11 +1347,16 @@ router.get("/requisitions/:id/print", async (req, res) => {
   res.send(csv);
 });
 
-// ── Completed Requisition PDF Download ────────────────────────────────────────
+// Once purchase has the requisition (assigned to a purchase member) its print
+// is available: the approval note needs that print, and the requisition can
+// only be completed after the approval note exists.
+const DOWNLOADABLE_STATUSES = new Set(["assigned", "in_progress", "completed"]);
+
+// ── Requisition PDF Download ──────────────────────────────────────────────────
 router.get("/requisitions/:id/download", async (req, res) => {
   const user = req.currentUser;
 
-  // Only Purchase Members and Purchase Head may download completed requisitions.
+  // Only Purchase Members and Purchase Head may download requisitions.
   if (!user || !["purchase_member", "purchase_head"].includes(user.role)) {
     res.status(403).json({
       error:
@@ -1382,10 +1387,10 @@ router.get("/requisitions/:id/download", async (req, res) => {
     return;
   }
 
-  // Downloads are strictly limited to completed requisitions.
-  if (requisition.status !== "completed") {
+  // Downloads start once the requisition has been assigned to purchase.
+  if (!DOWNLOADABLE_STATUSES.has(String(requisition.status))) {
     res.status(403).json({
-      error: "Only completed requisitions can be downloaded.",
+      error: "A requisition can be downloaded once it has been assigned to a purchase member.",
     });
     return;
   }
@@ -1462,7 +1467,7 @@ router.get("/requisitions/:id/download", async (req, res) => {
       info: {
         Title: `Requisition ${String(r.ref_number || id)}`,
         Author: "ReqFlow",
-        Subject: "Completed Requisition",
+        Subject: "Purchase Requisition",
       },
     });
 

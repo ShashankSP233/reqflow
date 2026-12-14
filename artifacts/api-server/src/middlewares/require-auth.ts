@@ -12,8 +12,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   const isDownloadEndpoint = req.method === "GET"
     && /^\/api\/requisitions\/\d+\/download$/.test(requestedPath);
 
-  // AppNote can retrieve only the existing completed-requisition PDF route.
-  // The route below still enforces its completed-status check.
+  // AppNote can retrieve only the requisition PDF route. The route below
+  // still enforces its status check (assigned to purchase or later).
   if (isDownloadEndpoint && configuredKey && configuredKey.length >= 32 && suppliedKey) {
     const expected = Buffer.from(configuredKey);
     const supplied = Buffer.from(suppliedKey);

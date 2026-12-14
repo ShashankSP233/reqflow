@@ -284,8 +284,10 @@ export default function RequisitionDetail() {
   const canPrintInProgress =
     req.status === "in_progress" &&
     isPurchaseMember;
+  // Available once purchase has the requisition, so the approval note can use
+  // the print before the requisition is completed (mirrors the API route).
   const canDownloadCsv =
-    req.status === "completed" &&
+    ["assigned", "in_progress", "completed"].includes(req.status) &&
     (user.role === "purchase_member" || user.role === "purchase_head");
   const canSubmit = user.role === "site_user" && req.status === "draft" && req.raised_by_id === user.id;
   const canRaiseQuery = ["site_user", "checker", "approver", "purchase_head", "purchase_member"].includes(user.role);
