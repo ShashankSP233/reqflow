@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Link } from "wouter";
 import { useListRequisitions, getListRequisitionsQueryKey } from "@workspace/api-client-react";
 import { formatINR, formatDate } from "@/lib/format";
@@ -32,13 +32,53 @@ const PRIORITY_OPTIONS = [
   { value: "urgent", label: "Urgent" },
 ];
 
+const SORT_OPTIONS = [
+  { value: "date_desc", label: "Date: Newest first" },
+  { value: "date_asc", label: "Date: Oldest first" },
+  { value: "priority_desc", label: "Priority: Urgent first" },
+  { value: "priority_asc", label: "Priority: Low first" },
+  { value: "value_desc", label: "Value: High to low" },
+  { value: "value_asc", label: "Value: Low to high" },
+] as const;
+
+type SortOption = (typeof SORT_OPTIONS)[number]["value"];
+
+const PRIORITY_RANK: Record<string, number> = { low: 0, medium: 1, high: 2, urgent: 3 };
+
+type RequisitionRow = {
+  id: number;
+  requisition_date?: string | null;
+  created_at?: string | null;
+  priority?: string | null;
+  total_expected_cost?: number | string | null;
+};
+
+function dateKey(req: RequisitionRow) {
+  const time = Date.parse(req.requisition_date ?? req.created_at ?? "");
+  return Number.isNaN(time) ? 0 : time;
+}
+
+function sortRequisitions<T extends RequisitionRow>(rows: T[], sort: SortOption): T[] {
+  // Newest-first is the tie-breaker for every sort so equal values stay in a stable, sensible order.
+  const byDateDesc = (a: T, b: T) => dateKey(b) - dateKey(a) || b.id - a.id;
+  const compare: Record<SortOption, (a: T, b: T) => number> = {
+    date_desc: byDateDesc,
+    date_asc: (a, b) => dateKey(a) - dateKey(b) || a.id - b.id,
+    priority_desc: (a, b) => (PRIORITY_RANK[b.priority ?? ""] ?? -1) - (PRIORITY_RANK[a.priority ?? ""] ?? -1) || byDateDesc(a, b),
+    priority_asc: (a, b) => (PRIORITY_RANK[a.priority ?? ""] ?? 99) - (PRIORITY_RANK[b.priority ?? ""] ?? 99) || byDateDesc(a, b),
+    value_desc: (a, b) => Number(b.total_expected_cost ?? 0) - Number(a.total_expected_cost ?? 0) || byDateDesc(a, b),
+    value_asc: (a, b) => Number(a.total_expected_cost ?? 0) - Number(b.total_expected_cost ?? 0) || byDateDesc(a, b),
+  };
+  return [...rows].sort(compare[sort]);
+}
+
 const DRAFT_KEY = "reqflow:create-requisition-draft";
 const LIST_PREFERENCES_KEY = "reqflow:requisitions-list";
 
 function readListPreferences(userId: number) {
   try {
     const saved = sessionStorage.getItem(`${LIST_PREFERENCES_KEY}:${userId}`);
-    if (saved) return JSON.parse(saved) as { searchInput?: string; statusFilter?: string; priorityFilter?: string; hasQueriesFilter?: string; tab?: string };
+    if (saved) return JSON.parse(saved) as { searchInput?: string; statusFilter?: string; priorityFilter?: string; hasQueriesFilter?: string; tab?: string; sort?: string };
   } catch {
     // Ignore unavailable or invalid session storage and use the defaults.
   }
@@ -61,17 +101,20 @@ export default function RequisitionsList() {
   };
   const [searchInput, setSearchInput] = useState(updatesDueFromUrl ? "" : savedPreferences.searchInput ?? "");
   const [search, setSearch] = useState(updatesDueFromUrl ? "" : savedPreferences.searchInput ?? "");
-  const [statusFilter, setStatusFilter] = useState(updatesDueFromUrl ? "updates_due_today" : hasQueriesFromUrl || savedPreferences.hasQueriesFilter === "yes" ? "has_queries" : savedPreferences.statusFilter ?? "all");
+  const [statusFilter, setStatusFilter] = useState(updatesDueFromUrl ? "updates_due_today" : hasQueriesFromUrl || savedPreferences.hasQueriesFilter === "yes" ? "has_queries" : savedPreferences.statusFilter ?? "open");
   const [priorityFilter, setPriorityFilter] = useState(updatesDueFromUrl ? "all" : savedPreferences.priorityFilter ?? "all");
   const [tab, setTab] = useState(updatesDueFromUrl ? "all" : savedPreferences.tab === "action" ? "action" : "all");
+  const [sort, setSort] = useState<SortOption>(
+    SORT_OPTIONS.some(o => o.value === savedPreferences.sort) ? (savedPreferences.sort as SortOption) : "date_desc",
+  );
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(`${LIST_PREFERENCES_KEY}:${user.id}`, JSON.stringify({ searchInput, statusFilter, priorityFilter, tab }));
+      sessionStorage.setItem(`${LIST_PREFERENCES_KEY}:${user.id}`, JSON.stringify({ searchInput, statusFilter, priorityFilter, tab, sort }));
     } catch {
       // Filtering continues to work when storage is unavailable.
     }
-  }, [user.id, searchInput, statusFilter, priorityFilter, tab]);
+  }, [user.id, searchInput, statusFilter, priorityFilter, tab, sort]);
 
   // Debounce: wait for a short pause in typing before actually searching,
   // rather than firing a request on every keystroke.
@@ -91,9 +134,13 @@ export default function RequisitionsList() {
   if (search) params.search = search;
   if (tab === "action") params.needs_action = true;
 
-  const { data: requisitions, isLoading } = useListRequisitions(params as Parameters<typeof useListRequisitions>[0]);
+  const { data: rawRequisitions, isLoading } = useListRequisitions(params as Parameters<typeof useListRequisitions>[0]);
+  const requisitions = useMemo(
+    () => (rawRequisitions ? sortRequisitions(rawRequisitions as (typeof rawRequisitions[number] & RequisitionRow)[], sort) : rawRequisitions),
+    [rawRequisitions, sort],
+  );
 
-  const hasFilters = statusFilter !== "all" || priorityFilter !== "all" || !!search || tab === "action";
+  const hasFilters = statusFilter !== "open" || priorityFilter !== "all" || !!search || tab === "action";
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-5">
@@ -142,6 +189,7 @@ export default function RequisitionsList() {
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
+            <SelectItem value="open">Open (Active)</SelectItem>
             <SelectItem value="all">All Statuses</SelectItem>
             {user.role === "purchase_member" && <SelectItem value="updates_due_today">Needs Update Today</SelectItem>}
             <SelectItem value="not_completed">Not Completed</SelectItem>
@@ -158,8 +206,16 @@ export default function RequisitionsList() {
             {PRIORITY_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Select value={sort} onValueChange={(v) => setSort(v as SortOption)}>
+          <SelectTrigger className="w-full sm:w-[190px]" data-testid="select-sort">
+            <SelectValue placeholder="Sort by" />
+          </SelectTrigger>
+          <SelectContent>
+            {SORT_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
         {hasFilters && (
-          <button onClick={() => { setStatusFilter("all"); setPriorityFilter("all"); setSearchInput(""); setSearch(""); }} className="p-2 text-muted-foreground hover:text-foreground" title="Clear" data-testid="button-clear-filters">
+          <button onClick={() => { setStatusFilter("open"); setPriorityFilter("all"); setSearchInput(""); setSearch(""); }} className="p-2 text-muted-foreground hover:text-foreground" title="Clear" data-testid="button-clear-filters">
             <FilterX className="w-4 h-4" />
           </button>
         )}

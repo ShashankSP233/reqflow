@@ -401,6 +401,10 @@ router.get("/requisitions", async (req, res) => {
   const conditions = [];
   if (status === "not_completed")
     conditions.push(ne(requisitionsTable.status, "completed"));
+  else if (status === "open")
+    conditions.push(
+      sql`${requisitionsTable.status} NOT IN ('completed', 'rejected')`,
+    );
   else if (status)
     conditions.push(eq(requisitionsTable.status, String(status)));
   if (priority)
