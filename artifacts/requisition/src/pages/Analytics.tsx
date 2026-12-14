@@ -24,6 +24,9 @@ const STAGE_LABELS: Record<string, string> = {
   reviewed_person3: "Reviewed by External",
   reviewed_md: "Reviewed by Managing Director (MD)",
   reviewed_chairman: "Reviewed by Chairman",
+  on_hold: "On hold",
+  sent_back: "Sent back for edits",
+  rejected: "Rejected",
 };
 
 const STATUS_LABELS: Record<string, string> = {

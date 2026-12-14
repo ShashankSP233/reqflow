@@ -77,6 +77,16 @@ const STAGE_OPTIONS = [
   { value: "reviewed_chairman", label: "Reviewed by Chairman" },
 ];
 
+// Stages that are not offered when adding an update by hand: "prepared"
+// (added with an approval note number) and the setbacks AppNote posts while
+// an approval note is held up.
+const EXTRA_STAGE_LABELS: Record<string, string> = {
+  prepared: "Prepared",
+  rejected: "Rejected",
+  on_hold: "On hold",
+  sent_back: "Sent back for edits",
+};
+
 export default function RequisitionDetail() {
   const [, params] = useRoute("/requisitions/:id");
   const [, setLocation] = useLocation();
@@ -1585,11 +1595,11 @@ export default function RequisitionDetail() {
                   key={u.id}
                   className="flex gap-3 items-start p-3 rounded-lg border"
                 >
-                  <div className={`w-2 h-2 rounded-full mt-2 flex-shrink-0 ${u.stage === "rejected" ? "bg-destructive" : "bg-primary"}`} />
+                  <div className={`w-2 h-2 rounded-full mt-2 flex-shrink-0 ${u.stage === "rejected" ? "bg-destructive" : ["on_hold", "sent_back"].includes(u.stage) ? "bg-amber-500" : "bg-primary"}`} />
 
                   <div>
                     <p className="text-sm font-medium">
-                      {(u.stage === "rejected" ? "Rejected" : STAGE_OPTIONS.find((o) => o.value === u.stage)?.label) ??
+                      {(EXTRA_STAGE_LABELS[u.stage] ?? STAGE_OPTIONS.find((o) => o.value === u.stage)?.label) ??
                         u.stage}
                       {u.inherited && <span className="text-xs text-muted-foreground"> · Inherited from {u.source_ref_number ?? "parent requisition"}</span>}
                     </p>

@@ -13,6 +13,7 @@ import analyticsRouter from "./analytics";
 import uploadRouter from "./upload";
 import holidaysRouter from "./holidays";
 import assetsRouter from "./assets";
+import appNoteRouter from "./appnote";
 import { requireAuth } from "../middlewares/require-auth";
 
 const router: IRouter = Router();
@@ -20,6 +21,9 @@ const router: IRouter = Router();
 // Public — no login required.
 router.use(healthRouter);
 router.use(authRouter);
+
+// AppNote's updates: their own key, never a browser session.
+router.use(appNoteRouter);
 
 // Everything below requires a logged-in session.
 router.use(requireAuth);
