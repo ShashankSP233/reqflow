@@ -4,3 +4,8 @@
 export function isPurchaseLead(role: string | undefined | null): boolean {
   return role === "purchase_head" || role === "purchase_manager";
 }
+
+// "Purchase Manager" when a manager did it, otherwise "Purchase Head".
+export function purchaseLeadLabel(role: string | undefined | null): string {
+  return role === "purchase_manager" ? "Purchase Manager" : "Purchase Head";
+}

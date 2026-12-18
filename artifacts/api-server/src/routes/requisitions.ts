@@ -41,7 +41,7 @@ import {
   todayIST,
 } from "../lib/business-days";
 import type { SessionUser } from "../lib/session-types";
-import { isPurchaseLead } from "../lib/roles";
+import { isPurchaseLead, purchaseLeadLabel } from "../lib/roles";
 
 const router = Router();
 
@@ -361,6 +361,9 @@ const baseSelect = {
   pre_hold_status: requisitionsTable.pre_hold_status,
   purchase_head_id: requisitionsTable.purchase_head_id,
   purchase_head_name: requisitionsTable.purchase_head_name,
+  // Role of whoever assigned it, so the workflow can say Purchase Manager
+  // instead of Purchase Head when a manager did the assigning.
+  purchase_head_role: sql<string | null>`(SELECT ${usersTable.role} FROM ${usersTable} WHERE ${usersTable.id} = ${requisitionsTable.purchase_head_id})`,
   assigned_to_id: requisitionsTable.assigned_to_id,
   assigned_to_name: requisitionsTable.assigned_to_name,
   assigned_at: requisitionsTable.assigned_at,
@@ -1953,7 +1956,13 @@ router.get("/requisitions/:id/download", async (req, res) => {
       r.approver_reviewed_at,
     );
 
-    drawWorkflowRow("Purchase Head", r.purchase_head_name, "", "", "");
+    drawWorkflowRow(
+      purchaseLeadLabel(r.purchase_head_role as string | null),
+      r.purchase_head_name,
+      "",
+      "",
+      "",
+    );
 
     drawWorkflowRow(
       "Assigned Purchase Member",

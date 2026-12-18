@@ -3,7 +3,7 @@ import { db } from "@workspace/db";
 import { requisitionsTable, requisitionItemsTable, approvalNotesTable, statusUpdatesTable, requisitionPartialRelationsTable, requisitionPartialRelationItemsTable } from "@workspace/db";
 import { eq, max, inArray } from "drizzle-orm";
 import { todayIST } from "../lib/business-days";
-import { isPurchaseLead } from "../lib/roles";
+import { isPurchaseLead, purchaseLeadLabel } from "../lib/roles";
 
 const router = Router();
 
@@ -284,8 +284,8 @@ router.post("/requisitions/:id/purchase-head-reject", async (req, res) => {
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
   const rejectedAt = new Date();
   const rejectionNote = reason
-    ? `Rejected by Purchase Head: ${reason}`
-    : "Rejected by Purchase Head";
+    ? `Rejected by ${purchaseLeadLabel(req.currentUser?.role)}: ${reason}`
+    : `Rejected by ${purchaseLeadLabel(req.currentUser?.role)}`;
 
   const updated = await db.transaction(async (tx) => {
     const [requisition] = await tx
@@ -661,7 +661,7 @@ router.post("/requisitions/:id/partial-close", async (req, res) => {
         requisition_id: id,
         updated_by_name: req.currentUser!.name,
         stage: "prepared",
-        notes: `Partially closed by Purchase Head. Approval/closure note: ${closureNote}. Remaining items moved to ${childRefNumber}.`,
+        notes: `Partially closed by ${purchaseLeadLabel(req.currentUser?.role)}. Approval/closure note: ${closureNote}. Remaining items moved to ${childRefNumber}.`,
         update_date: todayIST(),
       });
 

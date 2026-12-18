@@ -1510,6 +1510,9 @@ components:
           type: ["string", "null"]
         purchase_head_id:
           type: ["integer", "null"]
+        purchase_head_role:
+          type: ["string", "null"]
+          description: Role of the user who assigned the requisition (purchase_head or purchase_manager)
         purchase_head_name:
           type: ["string", "null"]
         assigned_to_id:

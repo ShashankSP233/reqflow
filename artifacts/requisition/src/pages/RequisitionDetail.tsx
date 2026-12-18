@@ -64,7 +64,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Paperclip, MessageSquare, CheckCircle, XCircle, Send, Upload, Trash2, ClipboardList, IndianRupee, User, MapPin, Calendar, Folder, Pencil, PauseCircle, PlayCircle, FileCheck, PlusCircle } from "lucide-react";
 import { Link } from "wouter";
-import { useRole, isPurchaseLead } from "@/context/RoleContext";
+import { useRole, isPurchaseLead, purchaseLeadLabel } from "@/context/RoleContext";
 
 const STAGE_OPTIONS = [
   { value: "checked", label: "Checked" },
@@ -1315,7 +1315,7 @@ export default function RequisitionDetail() {
             { label: "Checker 1", name: req.checker1_name, status: req.checker1_status, time: req.checker1_reviewed_at, note: req.checker1_suggestion },
             { label: "Checker 2", name: req.checker2_name, status: req.checker2_status, time: req.checker2_reviewed_at, note: req.checker2_suggestion },
             { label: "Approver", name: req.approver_name, status: req.approver_status, time: req.approver_reviewed_at, note: req.approver_suggestion },
-            { label: "Purchase Head", name: req.purchase_head_name, status: req.purchase_head_name ? "assigned" : null, time: req.assigned_at, note: purchaseAssignmentNote },
+            { label: purchaseLeadLabel(req.purchase_head_role), name: req.purchase_head_name, status: req.purchase_head_name ? "assigned" : null, time: req.assigned_at, note: purchaseAssignmentNote },
             { label: "Assigned To", name: req.assigned_to_name, status: req.assigned_to_name ? "in_progress" : null, time: req.assigned_at, note: null },
             { label: "Completed (Prepared)", name: hasPreparedCompletion ? req.assigned_to_name : null, status: hasPreparedCompletion ? "completed" : null, time: hasPreparedCompletion ? req.completed_at : null, note: null },
           ].map((step, i) => (

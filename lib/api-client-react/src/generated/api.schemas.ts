@@ -157,6 +157,9 @@ export interface Requisition {
   purchase_head_id?: number | null;
   /** @nullable */
   purchase_head_name?: string | null;
+  /** Role of the user who assigned the requisition (purchase_head or purchase_manager) */
+  /** @nullable */
+  purchase_head_role?: string | null;
   /** @nullable */
   assigned_to_id?: number | null;
   /** @nullable */

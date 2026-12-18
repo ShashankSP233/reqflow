@@ -5,6 +5,11 @@ export type Role = "site_user" | "checker" | "approver" | "purchase_head" | "pur
 
 // Purchase Manager handles requisitions like Purchase Head (assign, edit,
 // reject, approval notes, close) but has no admin access to master data or users.
+// "Purchase Manager" when a manager did it, otherwise "Purchase Head".
+export function purchaseLeadLabel(role: string | null | undefined): string {
+  return role === "purchase_manager" ? "Purchase Manager" : "Purchase Head";
+}
+
 export function isPurchaseLead(role: string): boolean {
   return role === "purchase_head" || role === "purchase_manager";
 }
