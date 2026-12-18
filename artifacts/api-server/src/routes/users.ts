@@ -6,6 +6,7 @@ import { eq, inArray, sql, and } from "drizzle-orm";
 const router = Router();
 
 import { hashPassword } from "../lib/auth";
+import { requirePurchaseHead } from "../middlewares/require-auth";
 
 function toSafeUser(row: typeof usersTable.$inferSelect) {
   const { password_hash, ...rest } = row;
@@ -43,7 +44,7 @@ router.get("/users", async (req, res) => {
   res.json(rows.map(r => ({ ...toSafeUser(r), project_ids: projectsByUser.get(r.id) ?? [] })));
 });
 
-router.post("/users", async (req, res) => {
+router.post("/users", requirePurchaseHead, async (req, res) => {
   const { name, email, role, site_name, password, project_ids } = req.body;
   if (!name || !role) { res.status(400).json({ error: "name and role required" }); return; }
   try {
@@ -65,7 +66,7 @@ router.post("/users", async (req, res) => {
   }
 });
 
-router.patch("/users/:id", async (req, res) => {
+router.patch("/users/:id", requirePurchaseHead, async (req, res) => {
   const id = Number(req.params.id);
   const { name, email, role, site_name, password, project_ids } = req.body;
   const updates: Record<string, unknown> = {};
@@ -89,7 +90,7 @@ router.patch("/users/:id", async (req, res) => {
   }
 });
 
-router.delete("/users/:id", async (req, res) => {
+router.delete("/users/:id", requirePurchaseHead, async (req, res) => {
   await db.delete(usersTable).where(eq(usersTable.id, Number(req.params.id)));
   res.status(204).send();
 });

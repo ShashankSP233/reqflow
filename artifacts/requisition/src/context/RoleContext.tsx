@@ -1,7 +1,13 @@
 import { useState, useContext, createContext, useEffect, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-export type Role = "site_user" | "checker" | "approver" | "purchase_head" | "purchase_member";
+export type Role = "site_user" | "checker" | "approver" | "purchase_head" | "purchase_manager" | "purchase_member";
+
+// Purchase Manager handles requisitions like Purchase Head (assign, edit,
+// reject, approval notes, close) but has no admin access to master data or users.
+export function isPurchaseLead(role: string): boolean {
+  return role === "purchase_head" || role === "purchase_manager";
+}
 
 export interface CurrentUser {
   id: number;
@@ -69,6 +75,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   checker: "Checker",
   approver: "Approver",
   purchase_head: "Purchase Head",
+  purchase_manager: "Purchase Manager",
   purchase_member: "Purchase Member",
   // director: "Director",    #removed due to being legacy
 };

@@ -3,6 +3,7 @@ import { db } from "@workspace/db";
 import { requisitionsTable, requisitionItemsTable, approvalNotesTable, statusUpdatesTable, requisitionPartialRelationsTable, requisitionPartialRelationItemsTable } from "@workspace/db";
 import { eq, max, inArray } from "drizzle-orm";
 import { todayIST } from "../lib/business-days";
+import { isPurchaseLead } from "../lib/roles";
 
 const router = Router();
 
@@ -52,7 +53,7 @@ router.post("/requisitions/:id/submit", async (req, res) => {
   }
   const [existing] = await db.select().from(requisitionsTable).where(eq(requisitionsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (req.currentUser?.role !== "purchase_head" && existing.raised_by_id !== req.currentUser?.id) {
+  if (!isPurchaseLead(req.currentUser?.role) && existing.raised_by_id !== req.currentUser?.id) {
     res.status(403).json({ error: "Only the person who raised this requisition can submit it" });
     return;
   }
@@ -76,7 +77,7 @@ router.post("/requisitions/:id/checker1-review", async (req, res) => {
 
   const [existing] = await db.select().from(requisitionsTable).where(eq(requisitionsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (req.currentUser?.role !== "purchase_head" && existing.checker1_id !== req.currentUser?.id) {
+  if (!isPurchaseLead(req.currentUser?.role) && existing.checker1_id !== req.currentUser?.id) {
     res.status(403).json({ error: "You're not Checker 1 on this requisition" });
     return;
   }
@@ -136,7 +137,7 @@ router.post("/requisitions/:id/checker2-review", async (req, res) => {
 
   const [existing] = await db.select().from(requisitionsTable).where(eq(requisitionsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
-  if (req.currentUser?.role !== "purchase_head" && existing.checker2_id !== req.currentUser?.id) {
+  if (!isPurchaseLead(req.currentUser?.role) && existing.checker2_id !== req.currentUser?.id) {
     res.status(403).json({ error: "You're not Checker 2 on this requisition" });
     return;
   }
@@ -188,7 +189,7 @@ router.post("/requisitions/:id/checker2-review", async (req, res) => {
 async function requireApprover(req: import("express").Request, res: import("express").Response, id: number) {
   const [existing] = await db.select().from(requisitionsTable).where(eq(requisitionsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Not found" }); return null; }
-  if (req.currentUser?.role !== "purchase_head" && existing.approver_id !== req.currentUser?.id) {
+  if (!isPurchaseLead(req.currentUser?.role) && existing.approver_id !== req.currentUser?.id) {
     res.status(403).json({ error: "You're not the approver on this requisition" });
     return null;
   }
@@ -261,8 +262,8 @@ router.post("/requisitions/:id/reject", async (req, res) => {
 
 router.post("/requisitions/:id/purchase-head-reject", async (req, res) => {
   const id = Number(req.params.id);
-  if (req.currentUser?.role !== "purchase_head") {
-    res.status(403).json({ error: "Only Purchase Head can reject a requisition at any stage" });
+  if (!isPurchaseLead(req.currentUser?.role)) {
+    res.status(403).json({ error: "Only Purchase Head or Purchase Manager can reject a requisition at any stage" });
     return;
   }
   if (!Number.isInteger(id) || id <= 0) {
@@ -338,7 +339,7 @@ router.post("/requisitions/:id/resume", async (req, res) => {
   if (!existing) { res.status(404).json({ error: "Not found" }); return; }
   // Either checker or the approver can resume — whoever holds it, anyone
   // still active on the review chain can bring it back.
-  const isParty = req.currentUser?.role === "purchase_head"
+  const isParty = isPurchaseLead(req.currentUser?.role)
     || existing.checker1_id === req.currentUser?.id
     || existing.checker2_id === req.currentUser?.id
     || existing.approver_id === req.currentUser?.id;
@@ -355,8 +356,8 @@ router.post("/requisitions/:id/resume", async (req, res) => {
 
 router.post("/requisitions/:id/assign", async (req, res) => {
   const id = Number(req.params.id);
-  if (req.currentUser?.role !== "purchase_head") {
-    res.status(403).json({ error: "Only Purchase Head can assign a requisition" });
+  if (!isPurchaseLead(req.currentUser?.role)) {
+    res.status(403).json({ error: "Only Purchase Head or Purchase Manager can assign a requisition" });
     return;
   }
   const { assigned_to_id, assigned_to_name, assignment_note } = req.body;
@@ -398,8 +399,8 @@ router.get("/requisitions/:id/approval-notes", async (req, res) => {
 
 router.post("/requisitions/:id/approval-notes", async (req, res) => {
   const id = Number(req.params.id);
-  if (req.currentUser?.role !== "purchase_head") {
-    res.status(403).json({ error: "Only Purchase Head can add an approval note" });
+  if (!req.currentUser || !isPurchaseLead(req.currentUser.role)) {
+    res.status(403).json({ error: "Only Purchase Head or Purchase Manager can add an approval note" });
     return;
   }
   const { note_number } = req.body;
@@ -425,8 +426,8 @@ router.post("/requisitions/:id/partial-close", async (req, res) => {
   const rawFulfilledItemQuantities = req.body?.fulfilled_item_quantities;
   const closureNote = typeof req.body?.closure_note === "string" ? req.body.closure_note.trim() : "";
 
-  if (req.currentUser?.role !== "purchase_head") {
-    res.status(403).json({ error: "Only Purchase Head can partially close a requisition" });
+  if (!isPurchaseLead(req.currentUser?.role)) {
+    res.status(403).json({ error: "Only Purchase Head or Purchase Manager can partially close a requisition" });
     return;
   }
   if (!Number.isInteger(id) || id <= 0 || !Array.isArray(fulfilledItemIds) || fulfilledItemIds.length === 0 || fulfilledItemIds.some((itemId: unknown) => !Number.isInteger(itemId))) {
@@ -681,8 +682,8 @@ router.post("/requisitions/:id/partial-close", async (req, res) => {
 });
 
 router.delete("/requisitions/:id/approval-notes/:noteId", async (req, res) => {
-  if (req.currentUser?.role !== "purchase_head") {
-    res.status(403).json({ error: "Only Purchase Head can remove an approval note" });
+  if (!isPurchaseLead(req.currentUser?.role)) {
+    res.status(403).json({ error: "Only Purchase Head or Purchase Manager can remove an approval note" });
     return;
   }
   await db.delete(approvalNotesTable).where(eq(approvalNotesTable.id, Number(req.params.noteId)));
@@ -693,8 +694,8 @@ router.delete("/requisitions/:id/approval-notes/:noteId", async (req, res) => {
 // and requires at least one approval note already linked.
 router.post("/requisitions/:id/complete", async (req, res) => {
   const id = Number(req.params.id);
-  if (req.currentUser?.role !== "purchase_head") {
-    res.status(403).json({ error: "Only Purchase Head can close a requisition" });
+  if (!isPurchaseLead(req.currentUser?.role)) {
+    res.status(403).json({ error: "Only Purchase Head or Purchase Manager can close a requisition" });
     return;
   }
   const notes = await db.select().from(approvalNotesTable).where(eq(approvalNotesTable.requisition_id, id));

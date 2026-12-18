@@ -17,6 +17,7 @@ const ROLES = [
   { value: "checker", label: "Checker" },
   { value: "approver", label: "Approver" },
   { value: "purchase_head", label: "Purchase Head" },
+  { value: "purchase_manager", label: "Purchase Manager" },
   { value: "purchase_member", label: "Purchase Member" },
 ];
 
@@ -25,6 +26,7 @@ const ROLE_COLORS: Record<string, string> = {
   checker: "bg-amber-50 text-amber-700 border-amber-200",
   approver: "bg-purple-50 text-purple-700 border-purple-200",
   purchase_head: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  purchase_manager: "bg-teal-50 text-teal-700 border-teal-200",
   purchase_member: "bg-sky-50 text-sky-700 border-sky-200",
 };
 
@@ -136,7 +138,7 @@ export default function SetupUsers() {
                     >{p.name}</button>
                   ))}
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">Only assigned projects' requisitions will be visible to this person (Purchase Head sees everything regardless).</p>
+                <p className="text-xs text-muted-foreground mt-1">Only assigned projects' requisitions will be visible to this person (Purchase Head and Purchase Manager see everything regardless).</p>
               </div>
               <div>
                 <Input
@@ -180,7 +182,7 @@ export default function SetupUsers() {
                   </TableCell>
                   <TableCell className="text-muted-foreground text-sm">{u.site_name ?? "—"}</TableCell>
                   <TableCell className="text-muted-foreground text-sm">
-                    {u.role === "purchase_head" ? "All (Purchase Head)" : (u.project_ids && u.project_ids.length > 0 ? u.project_ids.map(pid => projects?.find(p => p.id === pid)?.name ?? "?").join(", ") : "—")}
+                    {u.role === "purchase_head" ? "All (Purchase Head)" : u.role === "purchase_manager" ? "All (Purchase Manager)" : (u.project_ids && u.project_ids.length > 0 ? u.project_ids.map(pid => projects?.find(p => p.id === pid)?.name ?? "?").join(", ") : "—")}
                   </TableCell>
                   <TableCell>
                     {u.has_password ? (

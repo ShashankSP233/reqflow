@@ -64,7 +64,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Paperclip, MessageSquare, CheckCircle, XCircle, Send, Upload, Trash2, ClipboardList, IndianRupee, User, MapPin, Calendar, Folder, Pencil, PauseCircle, PlayCircle, FileCheck, PlusCircle } from "lucide-react";
 import { Link } from "wouter";
-import { useRole } from "@/context/RoleContext";
+import { useRole, isPurchaseLead } from "@/context/RoleContext";
 
 const STAGE_OPTIONS = [
   { value: "checked", label: "Checked" },
@@ -287,7 +287,7 @@ export default function RequisitionDetail() {
       (req.checker2_id === user.id && req.checker2_status === "approved"));
   const isApprover = user.role === "approver" && req.approver_id === user.id && req.status === "pending_approver";
   const isOnHold = req.status === "on_hold";
-  const isPurchaseHead = user.role === "purchase_head";
+  const isPurchaseHead = isPurchaseLead(user.role);
   const canResume = isOnHold && (isPurchaseHead || req.checker1_id === user.id || req.checker2_id === user.id || req.approver_id === user.id);
   const isPurchaseMember = user.role === "purchase_member" && req.assigned_to_id === user.id;
   const canAddStatusUpdate = user.role === "purchase_member";
@@ -298,9 +298,9 @@ export default function RequisitionDetail() {
   // the print before the requisition is completed (mirrors the API route).
   const canDownloadCsv =
     ["assigned", "in_progress", "completed"].includes(req.status) &&
-    (user.role === "purchase_member" || user.role === "purchase_head");
+    (user.role === "purchase_member" || isPurchaseLead(user.role));
   const canSubmit = user.role === "site_user" && req.status === "draft" && req.raised_by_id === user.id;
-  const canRaiseQuery = ["site_user", "checker", "approver", "purchase_head", "purchase_member"].includes(user.role);
+  const canRaiseQuery = ["site_user", "checker", "approver", "purchase_head", "purchase_manager", "purchase_member"].includes(user.role);
   // Point 1: raiser, either checker, or the approver can edit while it's
   // still in an editable stage — mirrors the backend's canEditRequisition.
   const isParty = req.raised_by_id === user.id || req.checker1_id === user.id || req.checker2_id === user.id || req.approver_id === user.id;
@@ -688,7 +688,7 @@ export default function RequisitionDetail() {
           )}
 
           {(req.status === "pending_approver" &&
-            (user.role === "purchase_head" ||
+            (isPurchaseLead(user.role) ||
               (user.role === "approver" && req.approver_id === user.id))) && (
             <Button
               size="sm"

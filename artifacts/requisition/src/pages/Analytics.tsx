@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/requisition/StatusBadge";
 import { PriorityBadge } from "@/components/requisition/PriorityBadge";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, LabelList } from "recharts";
-import { useRole } from "@/context/RoleContext";
+import { useRole, isPurchaseLead } from "@/context/RoleContext";
 import { Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -60,8 +60,8 @@ export default function Analytics() {
   const { data: statusUpdateStats } = useGetStatusUpdateAnalytics();
   const { data: memberPerformance } = useGetPurchaseMemberPerformance();
 
-  const canViewAnalytics = ["approver", "purchase_head", "purchase_member"].includes(user.role);
-  const canViewFullAnalytics = ["approver", "purchase_head"].includes(user.role);
+  const canViewAnalytics = ["approver", "purchase_head", "purchase_manager", "purchase_member"].includes(user.role);
+  const canViewFullAnalytics = ["approver", "purchase_head", "purchase_manager"].includes(user.role);
   const isPurchaseMember = user.role === "purchase_member";
 
   if (!canViewAnalytics) {
@@ -81,7 +81,7 @@ export default function Analytics() {
           <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
           <p className="text-muted-foreground text-sm mt-0.5">{isPurchaseMember ? "Purchase team performance and compliance" : "Procurement performance metrics — restricted access"}</p>
         </div>
-        {user.role === "purchase_head" && (
+        {isPurchaseLead(user.role) && (
           <a href="/api/reports/requisitions.csv" download>
             <Button variant="outline" size="sm" className="gap-2" data-testid="button-download-report">
               <Download className="w-4 h-4" />

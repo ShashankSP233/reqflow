@@ -11,6 +11,7 @@ import {
   localPurchaseTagEventsTable,
 } from "@workspace/db";
 import { sql, eq, ne, isNotNull, inArray, and, desc } from "drizzle-orm";
+import { isPurchaseLead } from "../lib/roles";
 import {
   computeCompliance,
   isBusinessDay,
@@ -622,10 +623,10 @@ router.get("/analytics/purchase-member-daily-updates", async (req, res) => {
 // Point 9: a fetchable report, restricted to Purchase Head specifically
 // (not Approver, unlike the rest of the analytics above).
 router.get("/reports/requisitions.csv", async (req, res) => {
-  if (req.currentUser?.role !== "purchase_head") {
+  if (!isPurchaseLead(req.currentUser?.role)) {
     res
       .status(403)
-      .json({ error: "Only Purchase Head can generate this report" });
+      .json({ error: "Only Purchase Head or Purchase Manager can generate this report" });
     return;
   }
 

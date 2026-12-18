@@ -41,6 +41,7 @@ import {
   todayIST,
 } from "../lib/business-days";
 import type { SessionUser } from "../lib/session-types";
+import { isPurchaseLead } from "../lib/roles";
 
 const router = Router();
 
@@ -55,7 +56,7 @@ const router = Router();
 async function getAllowedProjectIds(
   user: SessionUser | undefined,
 ): Promise<number[] | "all"> {
-  if (!user || user.role === "purchase_head") return "all";
+  if (!user || isPurchaseLead(user.role)) return "all";
   const rows = await db
     .select({ project_id: userProjectsTable.project_id })
     .from(userProjectsTable)
@@ -113,7 +114,7 @@ function canEditRequisition(
     status: string;
   },
 ): boolean {
-  if (user.role === "purchase_head") return true;
+  if (isPurchaseLead(user.role)) return true;
   const isParty =
     r.raised_by_id === user.id ||
     r.checker1_id === user.id ||
@@ -537,7 +538,7 @@ router.get("/requisitions", async (req, res) => {
           eq(requisitionsTable.raised_by_id, userId),
         ),
       );
-    } else if (req.currentUser.role === "purchase_head") {
+    } else if (isPurchaseLead(req.currentUser.role)) {
       conditions.push(
         inArray(requisitionsTable.status, [
           "pending_checkers",
@@ -905,11 +906,11 @@ router.put("/requisitions/:id/local-purchase-tag", async (req, res) => {
     res.status(400).json({ error: "Invalid requisition ID." });
     return;
   }
-  if (req.currentUser?.role !== "purchase_head") {
+  if (!req.currentUser || !isPurchaseLead(req.currentUser.role)) {
     res
       .status(403)
       .json({
-        error: "Only the purchase head can change the local purchase tag.",
+        error: "Only the purchase head or purchase manager can change the local purchase tag.",
       });
     return;
   }
@@ -976,7 +977,7 @@ router.patch("/requisitions/:id/priority", async (req, res) => {
   if (
     !user ||
     !(
-      user.role === "purchase_head" ||
+      isPurchaseLead(user.role) ||
       (user.role === "approver" && existing.approver_id === user.id)
     )
   ) {
@@ -1055,10 +1056,10 @@ router.patch("/requisitions/:id", async (req, res) => {
   if (purpose !== undefined) updates.purpose = purpose;
   if (notes !== undefined) updates.notes = notes;
   if (approver_id !== undefined) {
-    if (req.currentUser?.role !== "purchase_head") {
+    if (!isPurchaseLead(req.currentUser?.role)) {
       res
         .status(403)
-        .json({ error: "Only an admin can change the assigned approver" });
+        .json({ error: "Only Purchase Head or Purchase Manager can change the assigned approver" });
       return;
     }
     const selectedApproverId = Number(approver_id);
@@ -1357,10 +1358,10 @@ router.get("/requisitions/:id/download", async (req, res) => {
   const user = req.currentUser;
 
   // Only Purchase Members and Purchase Head may download requisitions.
-  if (!user || !["purchase_member", "purchase_head"].includes(user.role)) {
+  if (!user || !(user.role === "purchase_member" || isPurchaseLead(user.role))) {
     res.status(403).json({
       error:
-        "Only purchase members and purchase head can download requisitions.",
+        "Only purchase members, purchase managers and purchase head can download requisitions.",
     });
     return;
   }
