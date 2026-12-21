@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Combobox } from "@/components/ui/combobox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -173,13 +174,13 @@ export default function SetupCompanies() {
                           <SelectItem value="location">Location</SelectItem>
                         </SelectContent>
                       </Select>
-                      <Select value={assetForm.project_id} onValueChange={v => setAssetForm(f => ({ ...f, project_id: v }))}>
-                        <SelectTrigger data-testid="select-asset-project"><SelectValue placeholder="Restrict to a project (optional)" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">All projects</SelectItem>
-                          {projects?.map(p => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                      <Combobox
+                        value={assetForm.project_id}
+                        onValueChange={v => setAssetForm(f => ({ ...f, project_id: v }))}
+                        placeholder="Restrict to a project (optional)"
+                        options={[{ value: "all", label: "All projects" }, ...(projects ?? []).map(p => ({ value: String(p.id), label: p.name }))]}
+                        data-testid="select-asset-project"
+                      />
                       <p className="text-xs text-muted-foreground">Leave the project blank to make it available on every project.</p>
                       <Button className="w-full" disabled={createAsset.isPending || updateAsset.isPending} onClick={() => {
                         if (!assetForm.name) return;
