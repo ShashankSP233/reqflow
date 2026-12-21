@@ -5,7 +5,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Combobox } from "@/components/ui/combobox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -121,10 +121,7 @@ export default function SetupUsers() {
             <DialogHeader><DialogTitle>Add New User</DialogTitle></DialogHeader>
             <div className="space-y-3 mt-2">
               <Input placeholder="Full Name *" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} data-testid="input-user-name" />
-              <Select value={form.role} onValueChange={v => setForm(f => ({ ...f, role: v }))}>
-                <SelectTrigger data-testid="select-user-role"><SelectValue /></SelectTrigger>
-                <SelectContent>{ROLES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
-              </Select>
+              <Combobox value={form.role} onValueChange={v => setForm(f => ({ ...f, role: v }))} options={ROLES} data-testid="select-user-role" />
               <Input placeholder="Site / Location" value={form.site_name} onChange={e => setForm(f => ({ ...f, site_name: e.target.value }))} data-testid="input-user-site" />
               <div>
                 <label className="text-sm font-medium">Projects</label>
@@ -240,10 +237,7 @@ export default function SetupUsers() {
           <DialogHeader><DialogTitle>Edit User</DialogTitle></DialogHeader>
           <div className="space-y-3 mt-2">
             <Input placeholder="Full Name *" value={editForm.name} onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))} data-testid="input-edit-user-name" />
-            <Select value={editForm.role} onValueChange={v => setEditForm(f => ({ ...f, role: v }))}>
-              <SelectTrigger data-testid="select-edit-user-role"><SelectValue /></SelectTrigger>
-              <SelectContent>{ROLES.map(r => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
-            </Select>
+            <Combobox value={editForm.role} onValueChange={v => setEditForm(f => ({ ...f, role: v }))} options={ROLES} data-testid="select-edit-user-role" />
             <Input placeholder="Site / Location" value={editForm.site_name} onChange={e => setEditForm(f => ({ ...f, site_name: e.target.value }))} data-testid="input-edit-user-site" />
             <div>
               <label className="text-sm font-medium">Projects</label>

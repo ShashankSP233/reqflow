@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Combobox } from "@/components/ui/combobox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -165,21 +165,23 @@ export default function SetupCompanies() {
                     <DialogHeader><DialogTitle>{editing?.type === "asset" ? "Edit Vessel / Equipment / Location" : "Add Vessel / Equipment / Location"}</DialogTitle></DialogHeader>
                     <div className="space-y-3 mt-2">
                       <Input placeholder="Name *" value={assetForm.name} onChange={e => setAssetForm(f => ({ ...f, name: e.target.value }))} data-testid="input-asset-name" />
-                      <Select value={assetForm.type} onValueChange={v => setAssetForm(f => ({ ...f, type: v }))}>
-                        <SelectTrigger data-testid="select-asset-type"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="vessel">Vessel</SelectItem>
-                          <SelectItem value="equipment">Equipment</SelectItem>
-                          <SelectItem value="location">Location</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <Select value={assetForm.project_id} onValueChange={v => setAssetForm(f => ({ ...f, project_id: v }))}>
-                        <SelectTrigger data-testid="select-asset-project"><SelectValue placeholder="Restrict to a project (optional)" /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="all">All projects</SelectItem>
-                          {projects?.map(p => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
+                      <Combobox
+                        value={assetForm.type}
+                        onValueChange={v => setAssetForm(f => ({ ...f, type: v }))}
+                        options={[
+                          { value: "vessel", label: "Vessel" },
+                          { value: "equipment", label: "Equipment" },
+                          { value: "location", label: "Location" },
+                        ]}
+                        data-testid="select-asset-type"
+                      />
+                      <Combobox
+                        value={assetForm.project_id}
+                        onValueChange={v => setAssetForm(f => ({ ...f, project_id: v }))}
+                        placeholder="Restrict to a project (optional)"
+                        options={[{ value: "all", label: "All projects" }, ...(projects ?? []).map(p => ({ value: String(p.id), label: p.name }))]}
+                        data-testid="select-asset-project"
+                      />
                       <p className="text-xs text-muted-foreground">Leave the project blank to make it available on every project.</p>
                       <Button className="w-full" disabled={createAsset.isPending || updateAsset.isPending} onClick={() => {
                         if (!assetForm.name) return;

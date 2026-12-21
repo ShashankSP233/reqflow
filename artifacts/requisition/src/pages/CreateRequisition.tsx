@@ -15,7 +15,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Combobox } from "@/components/ui/combobox";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
@@ -229,22 +229,17 @@ export default function CreateRequisition() {
               <FormField control={form.control} name="site_id" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Site <span className="text-destructive">*</span></FormLabel>
-                  <Select
-                    value={field.value ? String(field.value) : ""}
-                    onValueChange={(value) => field.onChange(value ? Number(value) : undefined)}
-                    disabled={!sites?.length}
-                  >
-                    <FormControl>
-                      <SelectTrigger data-testid="select-site">
-                        <SelectValue placeholder={!sites ? "Loading sites..." : sites.length ? "Select site" : "No sites available"} />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {sites?.map((site) => (
-                        <SelectItem key={site.id} value={String(site.id)}>{site.location || site.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <Combobox
+                      value={field.value ? String(field.value) : ""}
+                      onValueChange={(value) => field.onChange(value ? Number(value) : undefined)}
+                      disabled={!sites?.length}
+                      placeholder={!sites ? "Loading sites..." : sites.length ? "Select site" : "No sites available"}
+                      searchPlaceholder="Type to search sites..."
+                      options={(sites ?? []).map((site) => ({ value: String(site.id), label: site.location || site.name, keywords: site.name }))}
+                      data-testid="select-site"
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
@@ -263,19 +258,19 @@ export default function CreateRequisition() {
               <FormField control={form.control} name="priority" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Priority</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl>
-                      <SelectTrigger data-testid="select-priority">
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="low">Low</SelectItem>
-                      <SelectItem value="medium">Medium</SelectItem>
-                      <SelectItem value="high">High</SelectItem>
-                      <SelectItem value="urgent">Urgent</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <Combobox
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      options={[
+                        { value: "low", label: "Low" },
+                        { value: "medium", label: "Medium" },
+                        { value: "high", label: "High" },
+                        { value: "urgent", label: "Urgent" },
+                      ]}
+                      data-testid="select-priority"
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
@@ -283,16 +278,16 @@ export default function CreateRequisition() {
               <FormField control={form.control} name="project_id" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Project <span className="text-destructive">*</span></FormLabel>
-                  <Select value={field.value ? String(field.value) : ""} onValueChange={(v) => field.onChange(v ? Number(v) : undefined)}>
-                    <FormControl>
-                      <SelectTrigger data-testid="select-project">
-                        <SelectValue placeholder="Select project" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {projects?.map(p => <SelectItem key={p.id} value={String(p.id)}>{p.name}{p.code ? ` (${p.code})` : ""}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <FormControl>
+                    <Combobox
+                      value={field.value ? String(field.value) : ""}
+                      onValueChange={(v) => field.onChange(v ? Number(v) : undefined)}
+                      placeholder="Select project"
+                      searchPlaceholder="Type to search projects..."
+                      options={(projects ?? []).map(p => ({ value: String(p.id), label: `${p.name}${p.code ? ` (${p.code})` : ""}` }))}
+                      data-testid="select-project"
+                    />
+                  </FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
@@ -374,23 +369,20 @@ export default function CreateRequisition() {
                     <FormField control={form.control} name={`items.${index}.asset_id`} render={({ field }) => (
                       <FormItem>
                         <FormLabel>Vessel / Equipment / Location</FormLabel>
-                        <Select
-                          value={field.value ? String(field.value) : ""}
-                          onValueChange={(v) => {
-                            const a = assets?.find(a => String(a.id) === v);
-                            field.onChange(v ? Number(v) : undefined);
-                            form.setValue(`items.${index}.asset_name`, a?.name ?? "");
-                          }}
-                        >
-                          <FormControl>
-                            <SelectTrigger data-testid={`select-asset-${index}`}>
-                              <SelectValue placeholder={selectedProjectId ? "Select (optional)" : "Pick a project first"} />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent className="max-h-60">
-                            {assets?.map(a => <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
+                        <FormControl>
+                          <Combobox
+                            value={field.value ? String(field.value) : ""}
+                            onValueChange={(v) => {
+                              const a = assets?.find(a => String(a.id) === v);
+                              field.onChange(v ? Number(v) : undefined);
+                              form.setValue(`items.${index}.asset_name`, a?.name ?? "");
+                            }}
+                            placeholder={selectedProjectId ? "Select (optional)" : "Pick a project first"}
+                            searchPlaceholder="Type to search..."
+                            options={(assets ?? []).map(a => ({ value: String(a.id), label: a.name }))}
+                            data-testid={`select-asset-${index}`}
+                          />
+                        </FormControl>
                       </FormItem>
                     )} />
 

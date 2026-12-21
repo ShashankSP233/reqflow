@@ -54,7 +54,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Combobox } from "@/components/ui/combobox";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -639,17 +639,17 @@ export default function RequisitionDetail() {
                         </div>
                         <div className="col-span-2">
                           <label className="text-xs font-medium">Vessel / Equipment / Location</label>
-                          <Select
+                          <Combobox
                             value={it.asset_id}
                             onValueChange={(v) => {
                               const a = assets?.find((a) => String(a.id) === v);
                               updateEditItem(it.tempId, "asset_id", v);
                               updateEditItem(it.tempId, "asset_name", a?.name ?? "");
                             }}
-                          >
-                            <SelectTrigger data-testid={`select-edit-item-asset-${it.id}`}><SelectValue placeholder="None" /></SelectTrigger>
-                            <SelectContent className="max-h-60">{assets?.map((a) => <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>)}</SelectContent>
-                          </Select>
+                            placeholder="None"
+                            options={(assets ?? []).map((a) => ({ value: String(a.id), label: a.name }))}
+                            data-testid={`select-edit-item-asset-${it.id}`}
+                          />
                         </div>
                         <div className="col-span-2">
                           <label className="text-xs font-medium">Description</label>
@@ -717,33 +717,39 @@ export default function RequisitionDetail() {
                   </p>
                   <div>
                     <label className="text-sm font-medium">Checker 1</label>
-                    <Select onValueChange={(v) => {
-                      const u = checkers.find(c => String(c.id) === v);
-                      if (u) { submitForm.setValue("checker1_id", v); submitForm.setValue("checker1_name", u.name); }
-                    }}>
-                      <SelectTrigger data-testid="select-checker1"><SelectValue placeholder="Select Checker 1" /></SelectTrigger>
-                      <SelectContent>{checkers.map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
-                    </Select>
+                    <Combobox
+                      onValueChange={(v) => {
+                        const u = checkers.find(c => String(c.id) === v);
+                        if (u) { submitForm.setValue("checker1_id", v); submitForm.setValue("checker1_name", u.name); }
+                      }}
+                      placeholder="Select Checker 1"
+                      options={checkers.map(c => ({ value: String(c.id), label: c.name }))}
+                      data-testid="select-checker1"
+                    />
                   </div>
                   <div>
                     <label className="text-sm font-medium">Checker 2</label>
-                    <Select onValueChange={(v) => {
-                      const u = checkers.find(c => String(c.id) === v);
-                      if (u) { submitForm.setValue("checker2_id", v); submitForm.setValue("checker2_name", u.name); }
-                    }}>
-                      <SelectTrigger data-testid="select-checker2"><SelectValue placeholder="Select Checker 2" /></SelectTrigger>
-                      <SelectContent>{checkers.filter(c => String(c.id) !== submitForm.watch("checker1_id")).map(c => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent>
-                    </Select>
+                    <Combobox
+                      onValueChange={(v) => {
+                        const u = checkers.find(c => String(c.id) === v);
+                        if (u) { submitForm.setValue("checker2_id", v); submitForm.setValue("checker2_name", u.name); }
+                      }}
+                      placeholder="Select Checker 2"
+                      options={checkers.filter(c => String(c.id) !== submitForm.watch("checker1_id")).map(c => ({ value: String(c.id), label: c.name }))}
+                      data-testid="select-checker2"
+                    />
                   </div>
                   <div>
                     <label className="text-sm font-medium">Approver</label>
-                    <Select onValueChange={(v) => {
-                      const u = approvers.find(a => String(a.id) === v);
-                      if (u) { submitForm.setValue("approver_id", v); submitForm.setValue("approver_name", u.name); }
-                    }}>
-                      <SelectTrigger data-testid="select-approver"><SelectValue placeholder="Select approver" /></SelectTrigger>
-                      <SelectContent>{approvers.map(a => <SelectItem key={a.id} value={String(a.id)}>{a.name}</SelectItem>)}</SelectContent>
-                    </Select>
+                    <Combobox
+                      onValueChange={(v) => {
+                        const u = approvers.find(a => String(a.id) === v);
+                        if (u) { submitForm.setValue("approver_id", v); submitForm.setValue("approver_name", u.name); }
+                      }}
+                      placeholder="Select approver"
+                      options={approvers.map(a => ({ value: String(a.id), label: a.name }))}
+                      data-testid="select-approver"
+                    />
                   </div>
                   <Button className="w-full" disabled={submitMut.isPending} onClick={() => {
                     const vals = submitForm.getValues();
@@ -783,14 +789,16 @@ export default function RequisitionDetail() {
                 <div className="space-y-3 mt-2">
                   <div>
                     <label className="text-sm font-medium">Action</label>
-                    <Select defaultValue="approved" onValueChange={(v) => checkerForm.setValue("action", v)}>
-                      <SelectTrigger data-testid="select-checker-action"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="approved">Approve</SelectItem>
-                        <SelectItem value="rejected">Reject</SelectItem>
-                        <SelectItem value="hold">Hold</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <Combobox
+                      defaultValue="approved"
+                      onValueChange={(v) => checkerForm.setValue("action", v)}
+                      options={[
+                        { value: "approved", label: "Approve" },
+                        { value: "rejected", label: "Reject" },
+                        { value: "hold", label: "Hold" },
+                      ]}
+                      data-testid="select-checker-action"
+                    />
                   </div>
                   <div>
                     <label className="text-sm font-medium">{checkerForm.watch("action") === "hold" ? "Reason for hold" : "Suggestion / Notes"}</label>
@@ -825,16 +833,18 @@ export default function RequisitionDetail() {
                     <div>
                       <label className="text-sm font-medium">New Priority</label>
 
-                      <select
+                      <Combobox
                         value={newPriority}
-                        onChange={(e) => setNewPriority(e.target.value)}
-                        className="w-full mt-1 border rounded-md px-3 py-2 text-sm bg-background"
-                      >
-                        <option value="low">Low</option>
-                        <option value="medium">Medium</option>
-                        <option value="high">High</option>
-                        <option value="urgent">Urgent</option>
-                      </select>
+                        onValueChange={setNewPriority}
+                        placeholder="Select priority"
+                        className="mt-1"
+                        options={[
+                          { value: "low", label: "Low" },
+                          { value: "medium", label: "Medium" },
+                          { value: "high", label: "High" },
+                          { value: "urgent", label: "Urgent" },
+                        ]}
+                      />
                     </div>
 
                     <div className="flex justify-end gap-2">
@@ -867,13 +877,15 @@ export default function RequisitionDetail() {
                 <DialogContent>
                   <DialogHeader><DialogTitle>Approver Decision</DialogTitle></DialogHeader>
                   <div className="space-y-3 mt-2">
-                    <Select defaultValue="approved" onValueChange={(v) => approverForm.setValue("action", v)}>
-                      <SelectTrigger data-testid="select-approver-action"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="approved">Approve</SelectItem>
-                        <SelectItem value="rejected">Reject</SelectItem>
-                      </SelectContent>
-                    </Select>
+                    <Combobox
+                      defaultValue="approved"
+                      onValueChange={(v) => approverForm.setValue("action", v)}
+                      options={[
+                        { value: "approved", label: "Approve" },
+                        { value: "rejected", label: "Reject" },
+                      ]}
+                      data-testid="select-approver-action"
+                    />
                     <Textarea placeholder="Suggestion or reason for rejection..." rows={3} onChange={(e) => approverForm.setValue("suggestion", e.target.value)} data-testid="input-approver-suggestion" />
                     <Button className="w-full" disabled={approveMut.isPending || rejectMut.isPending} onClick={() => {
                       const vals = approverForm.getValues();
@@ -956,13 +968,16 @@ export default function RequisitionDetail() {
               <DialogContent>
                 <DialogHeader><DialogTitle>Assign to Purchase Member</DialogTitle></DialogHeader>
                 <div className="space-y-3 mt-2">
-                  <Select value={assignForm.watch("assigned_to_id")} onValueChange={(v) => {
-                    const u = purchaseMembers.find(m => String(m.id) === v);
-                    if (u) { assignForm.setValue("assigned_to_id", v); assignForm.setValue("assigned_to_name", u.name); }
-                  }}>
-                    <SelectTrigger data-testid="select-purchase-member"><SelectValue placeholder="Select team member" /></SelectTrigger>
-                    <SelectContent>{purchaseMembers.map(m => <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <Combobox
+                    value={assignForm.watch("assigned_to_id") ?? ""}
+                    onValueChange={(v) => {
+                      const u = purchaseMembers.find(m => String(m.id) === v);
+                      if (u) { assignForm.setValue("assigned_to_id", v); assignForm.setValue("assigned_to_name", u.name); }
+                    }}
+                    placeholder="Select team member"
+                    options={purchaseMembers.map(m => ({ value: String(m.id), label: m.name }))}
+                    data-testid="select-purchase-member"
+                  />
                   <div className="space-y-1.5">
                     <label htmlFor="assignment-note" className="text-sm font-medium">Instructions for Purchase Member (optional)</label>
                     <Textarea
@@ -1145,10 +1160,13 @@ export default function RequisitionDetail() {
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium">Approver</label>
-                    <Select value={adminApproverId} onValueChange={setAdminApproverId}>
-                      <SelectTrigger data-testid="select-admin-requisition-approver"><SelectValue placeholder="Select approver" /></SelectTrigger>
-                      <SelectContent>{approvers.map((approver) => <SelectItem key={approver.id} value={String(approver.id)}>{approver.name}</SelectItem>)}</SelectContent>
-                    </Select>
+                    <Combobox
+                      value={adminApproverId}
+                      onValueChange={setAdminApproverId}
+                      placeholder="Select approver"
+                      options={approvers.map((approver) => ({ value: String(approver.id), label: approver.name }))}
+                      data-testid="select-admin-requisition-approver"
+                    />
                   </div>
                   <Button className="w-full" disabled={updateRequisitionMut.isPending} onClick={() => {
                     const data: { purpose: string; approver_id?: number } = { purpose: adminPurpose };
@@ -1513,22 +1531,12 @@ export default function RequisitionDetail() {
                   <div>
                     <label className="text-sm font-medium">Stage</label>
 
-                    <Select
+                    <Combobox
                       defaultValue="checked"
                       onValueChange={(v) => statusForm.setValue("stage", v)}
-                    >
-                      <SelectTrigger data-testid="select-stage">
-                        <SelectValue />
-                      </SelectTrigger>
-
-                      <SelectContent>
-                        {STAGE_OPTIONS.map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                      options={STAGE_OPTIONS}
+                      data-testid="select-stage"
+                    />
                   </div>
 
                   <div>
