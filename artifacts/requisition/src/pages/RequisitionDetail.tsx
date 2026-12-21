@@ -55,6 +55,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Combobox } from "@/components/ui/combobox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -789,16 +790,14 @@ export default function RequisitionDetail() {
                 <div className="space-y-3 mt-2">
                   <div>
                     <label className="text-sm font-medium">Action</label>
-                    <Combobox
-                      defaultValue="approved"
-                      onValueChange={(v) => checkerForm.setValue("action", v)}
-                      options={[
-                        { value: "approved", label: "Approve" },
-                        { value: "rejected", label: "Reject" },
-                        { value: "hold", label: "Hold" },
-                      ]}
-                      data-testid="select-checker-action"
-                    />
+                    <Select defaultValue="approved" onValueChange={(v) => checkerForm.setValue("action", v)}>
+                      <SelectTrigger data-testid="select-checker-action"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="approved">Approve</SelectItem>
+                        <SelectItem value="rejected">Reject</SelectItem>
+                        <SelectItem value="hold">Hold</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div>
                     <label className="text-sm font-medium">{checkerForm.watch("action") === "hold" ? "Reason for hold" : "Suggestion / Notes"}</label>
@@ -833,18 +832,16 @@ export default function RequisitionDetail() {
                     <div>
                       <label className="text-sm font-medium">New Priority</label>
 
-                      <Combobox
+                      <select
                         value={newPriority}
-                        onValueChange={setNewPriority}
-                        placeholder="Select priority"
-                        className="mt-1"
-                        options={[
-                          { value: "low", label: "Low" },
-                          { value: "medium", label: "Medium" },
-                          { value: "high", label: "High" },
-                          { value: "urgent", label: "Urgent" },
-                        ]}
-                      />
+                        onChange={(e) => setNewPriority(e.target.value)}
+                        className="w-full mt-1 border rounded-md px-3 py-2 text-sm bg-background"
+                      >
+                        <option value="low">Low</option>
+                        <option value="medium">Medium</option>
+                        <option value="high">High</option>
+                        <option value="urgent">Urgent</option>
+                      </select>
                     </div>
 
                     <div className="flex justify-end gap-2">
@@ -877,15 +874,13 @@ export default function RequisitionDetail() {
                 <DialogContent>
                   <DialogHeader><DialogTitle>Approver Decision</DialogTitle></DialogHeader>
                   <div className="space-y-3 mt-2">
-                    <Combobox
-                      defaultValue="approved"
-                      onValueChange={(v) => approverForm.setValue("action", v)}
-                      options={[
-                        { value: "approved", label: "Approve" },
-                        { value: "rejected", label: "Reject" },
-                      ]}
-                      data-testid="select-approver-action"
-                    />
+                    <Select defaultValue="approved" onValueChange={(v) => approverForm.setValue("action", v)}>
+                      <SelectTrigger data-testid="select-approver-action"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="approved">Approve</SelectItem>
+                        <SelectItem value="rejected">Reject</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <Textarea placeholder="Suggestion or reason for rejection..." rows={3} onChange={(e) => approverForm.setValue("suggestion", e.target.value)} data-testid="input-approver-suggestion" />
                     <Button className="w-full" disabled={approveMut.isPending || rejectMut.isPending} onClick={() => {
                       const vals = approverForm.getValues();
@@ -1531,12 +1526,22 @@ export default function RequisitionDetail() {
                   <div>
                     <label className="text-sm font-medium">Stage</label>
 
-                    <Combobox
+                    <Select
                       defaultValue="checked"
                       onValueChange={(v) => statusForm.setValue("stage", v)}
-                      options={STAGE_OPTIONS}
-                      data-testid="select-stage"
-                    />
+                    >
+                      <SelectTrigger data-testid="select-stage">
+                        <SelectValue />
+                      </SelectTrigger>
+
+                      <SelectContent>
+                        {STAGE_OPTIONS.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   <div>

@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Combobox } from "@/components/ui/combobox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -165,16 +166,14 @@ export default function SetupCompanies() {
                     <DialogHeader><DialogTitle>{editing?.type === "asset" ? "Edit Vessel / Equipment / Location" : "Add Vessel / Equipment / Location"}</DialogTitle></DialogHeader>
                     <div className="space-y-3 mt-2">
                       <Input placeholder="Name *" value={assetForm.name} onChange={e => setAssetForm(f => ({ ...f, name: e.target.value }))} data-testid="input-asset-name" />
-                      <Combobox
-                        value={assetForm.type}
-                        onValueChange={v => setAssetForm(f => ({ ...f, type: v }))}
-                        options={[
-                          { value: "vessel", label: "Vessel" },
-                          { value: "equipment", label: "Equipment" },
-                          { value: "location", label: "Location" },
-                        ]}
-                        data-testid="select-asset-type"
-                      />
+                      <Select value={assetForm.type} onValueChange={v => setAssetForm(f => ({ ...f, type: v }))}>
+                        <SelectTrigger data-testid="select-asset-type"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="vessel">Vessel</SelectItem>
+                          <SelectItem value="equipment">Equipment</SelectItem>
+                          <SelectItem value="location">Location</SelectItem>
+                        </SelectContent>
+                      </Select>
                       <Combobox
                         value={assetForm.project_id}
                         onValueChange={v => setAssetForm(f => ({ ...f, project_id: v }))}

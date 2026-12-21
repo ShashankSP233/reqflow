@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/requisition/StatusBadge";
 import { PriorityBadge } from "@/components/requisition/PriorityBadge";
 import { Input } from "@/components/ui/input";
 import { Search, PlusCircle, FilterX, MapPin, Calendar } from "lucide-react";
-import { Combobox } from "@/components/ui/combobox";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useRole } from "@/context/RoleContext";
@@ -184,37 +184,36 @@ export default function RequisitionsList() {
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input placeholder="Search requisitions, items, or any workflow member..." className="pl-9 w-full" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} data-testid="input-search" />
         </div>
-        <Combobox
-          value={statusFilter}
-          onValueChange={setStatusFilter}
-          placeholder="Status"
-          className="w-full sm:w-[180px]"
-          options={[
-            { value: "open", label: "Open (Active)" },
-            { value: "all", label: "All Statuses" },
-            ...(user.role === "purchase_member" ? [{ value: "updates_due_today", label: "Needs Update Today" }] : []),
-            { value: "not_completed", label: "Not Completed" },
-            { value: "has_queries", label: "Has Open Queries" },
-            ...STATUS_OPTIONS,
-          ]}
-          data-testid="select-status"
-        />
-        <Combobox
-          value={priorityFilter}
-          onValueChange={setPriorityFilter}
-          placeholder="Priority"
-          className="w-full sm:w-[140px]"
-          options={[{ value: "all", label: "All Priorities" }, ...PRIORITY_OPTIONS]}
-          data-testid="select-priority"
-        />
-        <Combobox
-          value={sort}
-          onValueChange={(v) => setSort(v as SortOption)}
-          placeholder="Sort by"
-          className="w-full sm:w-[190px]"
-          options={SORT_OPTIONS}
-          data-testid="select-sort"
-        />
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-status">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="open">Open (Active)</SelectItem>
+            <SelectItem value="all">All Statuses</SelectItem>
+            {user.role === "purchase_member" && <SelectItem value="updates_due_today">Needs Update Today</SelectItem>}
+            <SelectItem value="not_completed">Not Completed</SelectItem>
+            <SelectItem value="has_queries">Has Open Queries</SelectItem>
+            {STATUS_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+          <SelectTrigger className="w-full sm:w-[140px]" data-testid="select-priority">
+            <SelectValue placeholder="Priority" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Priorities</SelectItem>
+            {PRIORITY_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={sort} onValueChange={(v) => setSort(v as SortOption)}>
+          <SelectTrigger className="w-full sm:w-[190px]" data-testid="select-sort">
+            <SelectValue placeholder="Sort by" />
+          </SelectTrigger>
+          <SelectContent>
+            {SORT_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
         {hasFilters && (
           <button onClick={() => { setStatusFilter("open"); setPriorityFilter("all"); setSearchInput(""); setSearch(""); }} className="p-2 text-muted-foreground hover:text-foreground" title="Clear" data-testid="button-clear-filters">
             <FilterX className="w-4 h-4" />
